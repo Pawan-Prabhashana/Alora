@@ -4,6 +4,7 @@ from typing import Any, Optional, TypedDict
 
 from langgraph.graph import END, StateGraph
 
+from alora.agents.caregiver_liaison import CaregiverLiaison
 from alora.agents.companion import Companion
 from alora.agents.memory_agent import MemoryAgent
 from alora.agents.routine_agent import RoutineAgent
@@ -21,6 +22,7 @@ class TurnState(TypedDict, total=False):
     decision: dict[str, Any]
     final_reply: str
     escalate: Optional[dict[str, Any]]
+    alert: Optional[dict[str, Any]]
 
 
 def _merge(*parts: dict[str, Any]) -> dict[str, Any]:
@@ -35,7 +37,7 @@ def _merge(*parts: dict[str, Any]) -> dict[str, Any]:
 
 
 class Orchestrator:
-    """Supervisor-guarded turn: assemble context, draft, then gate every reply with the Guardian."""
+    """Supervisor-guarded turn: assemble context, draft, gate with the Guardian, route escalations."""
 
     def __init__(self, llm: Optional[LLM] = None, store: Optional[AloraStore] = None):
         self._store = store or AloraStore()
@@ -43,6 +45,7 @@ class Orchestrator:
         self._guardian = Guardian(llm)
         self._memory = MemoryAgent(self._store)
         self._routine = RoutineAgent(self._store)
+        self._liaison = CaregiverLiaison(self._store)
         self._app = self._build()
 
     def _build(self):
@@ -50,10 +53,12 @@ class Orchestrator:
         g.add_node("gather_context", self._gather_context)
         g.add_node("draft", self._draft)
         g.add_node("review", self._review)
+        g.add_node("liaison", self._liaison_node)
         g.set_entry_point("gather_context")
         g.add_edge("gather_context", "draft")
         g.add_edge("draft", "review")
-        g.add_edge("review", END)
+        g.add_conditional_edges("review", self._route, {"escalate": "liaison", "done": END})
+        g.add_edge("liaison", END)
         return g.compile()
 
     def _gather_context(self, state: TurnState) -> dict[str, Any]:
@@ -73,6 +78,15 @@ class Orchestrator:
         dec = self._guardian.review(state["patient_turns"], state["draft"], state["context"])
         return {"decision": dec.to_dict(), "final_reply": dec.final_reply, "escalate": dec.escalate}
 
+    def _route(self, state: TurnState) -> str:
+        return "escalate" if state["decision"]["decision"] == "ESCALATE" else "done"
+
+    def _liaison_node(self, state: TurnState) -> dict[str, Any]:
+        alert = self._liaison.escalate(
+            state.get("session_id", "default"), state.get("patient_turns", []), state["decision"]
+        )
+        return {"alert": alert}
+
     def handle(
         self,
         session_id: str,
@@ -89,5 +103,6 @@ class Orchestrator:
             "final_reply": out["final_reply"],
             "decision": out["decision"],
             "escalate": out.get("escalate"),
+            "alert": out.get("alert"),
             "context": out["context"],
         }

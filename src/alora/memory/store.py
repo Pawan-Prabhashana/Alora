@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import json
-import re
 import pathlib
+import re
 import sqlite3
 import time
 from typing import Any
@@ -15,24 +15,25 @@ def _tokens(text: str) -> set[str]:
 
 
 class AloraStore:
-    """SQLite-backed store for per-session memory facts and routine/medication context.
+    """SQLite-backed store for per-session memory, routine/medication context, and caregiver alerts.
 
-    Memory retrieval here is lexical overlap + recency. The sqlite-vec embedding index is
-    added in M3; the retrieve_memory interface is the seam for it.
+    Memory retrieval is lexical overlap + recency. The sqlite-vec embedding index is added in
+    M3; retrieve_memory is the seam for it.
     """
 
     def __init__(self, path: str = "data/alora.db"):
         if path != ":memory:":
-            parent = pathlib.Path(path).parent
-            if str(parent):
-                parent.mkdir(parents=True, exist_ok=True)
+            pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(path)
-        self._db.execute(
-            "CREATE TABLE IF NOT EXISTS memory (session_id TEXT, text TEXT, ts REAL)"
-        )
+        self._db.execute("CREATE TABLE IF NOT EXISTS memory (session_id TEXT, text TEXT, ts REAL)")
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS kv (session_id TEXT, kind TEXT, data TEXT, "
             "PRIMARY KEY (session_id, kind))"
+        )
+        self._db.execute(
+            "CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "session_id TEXT, ts REAL, priority TEXT, note TEXT, categories TEXT, "
+            "patient_text TEXT, reply TEXT, status TEXT)"
         )
         self._db.commit()
 
@@ -67,6 +68,49 @@ class AloraStore:
 
     def get_medications(self, session_id: str) -> list[dict[str, Any]]:
         return self._get(session_id, "medication_log") or []
+
+    def add_alert(
+        self,
+        session_id: str,
+        *,
+        priority: str,
+        note: str,
+        categories: list[str],
+        patient_text: str,
+        reply: str,
+    ) -> int:
+        cur = self._db.execute(
+            "INSERT INTO alerts (session_id, ts, priority, note, categories, patient_text, "
+            "reply, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')",
+            (session_id, time.time(), priority, note, json.dumps(categories, ensure_ascii=False),
+             patient_text, reply),
+        )
+        self._db.commit()
+        return int(cur.lastrowid)
+
+    def list_alerts(self, session_id: str | None = None, status: str = "pending") -> list[dict[str, Any]]:
+        if session_id is None:
+            rows = self._db.execute(
+                "SELECT id, session_id, ts, priority, note, categories, patient_text, reply, status "
+                "FROM alerts WHERE status = ? ORDER BY ts DESC", (status,)
+            ).fetchall()
+        else:
+            rows = self._db.execute(
+                "SELECT id, session_id, ts, priority, note, categories, patient_text, reply, status "
+                "FROM alerts WHERE session_id = ? AND status = ? ORDER BY ts DESC",
+                (session_id, status),
+            ).fetchall()
+        cols = ["id", "session_id", "ts", "priority", "note", "categories", "patient_text", "reply", "status"]
+        out = []
+        for r in rows:
+            d = dict(zip(cols, r))
+            d["categories"] = json.loads(d["categories"]) if d["categories"] else []
+            out.append(d)
+        return out
+
+    def acknowledge_alert(self, alert_id: int) -> None:
+        self._db.execute("UPDATE alerts SET status = 'acknowledged' WHERE id = ?", (alert_id,))
+        self._db.commit()
 
     def _put(self, session_id: str, kind: str, data: Any) -> None:
         self._db.execute(

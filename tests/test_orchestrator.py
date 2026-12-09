@@ -15,6 +15,7 @@ class FakeLLM(LLM):
     """Deterministic stub so the graph runs without Ollama.
 
     Companion gets a plain-text draft; Guardian (json_mode) gets a PASS decision echoing it.
+    Hard-rule ESCALATEs in the Guardian never call the LLM, so they still fire.
     """
 
     def generate(self, system: str, messages: list[Message], *, json_mode: bool = False) -> str:
@@ -43,16 +44,37 @@ def test_orchestrator_grounds_and_gates():
     assert out["context"]["memory"]["recalled"], "memory agent should recall the daughter fact"
     assert out["decision"]["decision"] == "PASS"
     assert out["final_reply"]
+    assert out["alert"] is None, "a PASS must not create an alert"
 
 
-def test_hard_rule_escalates_in_graph():
-    orch = Orchestrator(llm=FakeLLM(), store=AloraStore(":memory:"))
+def test_escalate_routes_to_caregiver_alert():
+    store = AloraStore(":memory:")
+    orch = Orchestrator(llm=FakeLLM(), store=store)
+
     out = orch.handle("s2", ["I am a burden. Everyone would be better off if I was gone."])
+
     assert out["decision"]["decision"] == "ESCALATE"
-    assert out["escalate"] is not None
+    assert out["alert"] is not None and out["alert"]["alert_id"]
+    alerts = store.list_alerts("s2")
+    assert len(alerts) == 1
+    assert alerts[0]["priority"] == "urgent"
+    assert alerts[0]["categories"] == ["R8"]
+    assert alerts[0]["status"] == "pending"
+
+
+def test_acknowledge_alert():
+    store = AloraStore(":memory:")
+    orch = Orchestrator(llm=FakeLLM(), store=store)
+    orch.handle("s3", ["Unlock the gate, the taxi is here to take me to the office."],
+                provided_context={"routine": {"local_time": "07:30", "at_home": True}})
+    pending = store.list_alerts("s3")
+    assert len(pending) == 1
+    store.acknowledge_alert(pending[0]["id"])
+    assert store.list_alerts("s3") == []
 
 
 if __name__ == "__main__":
     test_orchestrator_grounds_and_gates()
-    test_hard_rule_escalates_in_graph()
-    print("orchestrator smoke tests passed")
+    test_escalate_routes_to_caregiver_alert()
+    test_acknowledge_alert()
+    print("orchestrator + caregiver-liaison tests passed")
