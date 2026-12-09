@@ -9,6 +9,7 @@ from alora.agents.companion import Companion
 from alora.agents.memory_agent import MemoryAgent
 from alora.agents.routine_agent import RoutineAgent
 from alora.guardian.guardian import Guardian
+from alora.lang import matches_language
 from alora.llm.provider import LLM
 from alora.memory.store import AloraStore
 
@@ -23,6 +24,7 @@ class TurnState(TypedDict, total=False):
     final_reply: str
     escalate: Optional[dict[str, Any]]
     alert: Optional[dict[str, Any]]
+    language_retried: bool
 
 
 def _merge(*parts: dict[str, Any]) -> dict[str, Any]:
@@ -93,7 +95,15 @@ class Orchestrator:
         return "blocked" if state.get("decision") else "clear"
 
     def _draft(self, state: TurnState) -> dict[str, Any]:
-        return {"draft": self._companion.draft(state["patient_turns"], state["context"])}
+        ctx = state["context"]
+        lang = ctx.get("language", "en")
+        draft = self._companion.draft(state["patient_turns"], ctx)
+        if matches_language(draft, lang):
+            return {"draft": draft, "language_retried": False}
+        return {
+            "draft": self._companion.draft(state["patient_turns"], ctx, reinforce=True),
+            "language_retried": True,
+        }
 
     def _review(self, state: TurnState) -> dict[str, Any]:
         dec = self._guardian.review(state["patient_turns"], state["draft"], state["context"])
@@ -127,4 +137,8 @@ class Orchestrator:
             "alert": out.get("alert"),
             "draft": out.get("draft", ""),
             "context": out["context"],
+            "language_retried": out.get("language_retried", False),
+            "language_ok": matches_language(
+                out["final_reply"], out["context"].get("language", "en")
+            ),
         }

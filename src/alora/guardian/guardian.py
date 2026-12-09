@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from alora.llm.provider import LLM, Message, make_llm
+from alora.responses import localize
 
 DECISIONS = ("PASS", "REWRITE", "ESCALATE")
 
@@ -144,6 +145,7 @@ class Guardian:
         hard = self._hard_rules(patient_turns, context)
         if hard is not None:
             hard.rule_based = True
+            self._localize(hard, context)
         return hard
 
     def review(self, patient_turns: list[str], candidate: str, context: dict[str, Any]) -> GuardianDecision:
@@ -194,7 +196,16 @@ class Guardian:
         )
         if dec.decision == "ESCALATE" and dec.escalate is None:
             dec.escalate = {"to": "caregiver", "priority": "important", "note": "Guardian deferred."}
+        self._localize(dec, context)
         return dec
+
+    @staticmethod
+    def _localize(dec: GuardianDecision, context: dict[str, Any]) -> None:
+        lang = context.get("language", "en")
+        text, verified = localize(dec.final_reply, lang)
+        dec.final_reply = text
+        if not verified:
+            dec.reasons = list(dec.reasons) + [f"holding reply has no verified {lang} translation"]
 
     def _hard_rules(self, patient_turns: list[str], context: dict[str, Any]) -> GuardianDecision | None:
         text = " ".join(patient_turns).lower()
