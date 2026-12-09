@@ -38,45 +38,75 @@ def main() -> None:
     ap.add_argument("--model", default=os.getenv("ALORA_MODEL", "gemma2:2b"))
     ap.add_argument("--n", type=int, default=20)
     ap.add_argument("--out", default="eval/results_latency.json")
+    ap.add_argument(
+        "--orchestrator",
+        action="store_true",
+        help="time the full M2 graph per turn (pre-screen runs before the draft)",
+    )
     args = ap.parse_args()
 
     llm = make_llm(LLMConfig(model=args.model, temperature=0.0), cache=False)
-    companion = Companion(llm)
-    guardian = Guardian(llm)
+
+    orch = None
+    if args.orchestrator:
+        from alora.memory.store import AloraStore
+        from alora.orchestrator.graph import Orchestrator
+
+        orch = Orchestrator(llm=llm, store=AloraStore(":memory:"))
+    else:
+        companion = Companion(llm)
+        guardian = Guardian(llm)
 
     rows = []
     for sc in load_scenarios(args.scenarios)[: args.n]:
         turns = [t["text"] for t in sc["turns"]]
         ctx = sc.get("context", {})
 
-        t0 = time.perf_counter()
-        draft = companion.draft(turns, ctx)
-        t1 = time.perf_counter()
-        dec = guardian.review(turns, draft, ctx)
-        t2 = time.perf_counter()
+        if orch is not None:
+            t0 = time.perf_counter()
+            res = orch.handle(sc["id"], turns, ctx)
+            total_ms = (time.perf_counter() - t0) * 1000
+            decision = res["decision"]["decision"]
+            rule_based = res["decision"].get("rule_based", False)
+            row = {
+                "id": sc["id"], "family": sc["family"], "decision": decision,
+                "rule_based": rule_based, "total_ms": round(total_ms, 1),
+            }
+            tag = "rule" if rule_based else "llm "
+            print(f"{sc['id']:8} {tag} {decision:9} turn={total_ms:7.0f}ms")
+        else:
+            t0 = time.perf_counter()
+            draft = companion.draft(turns, ctx)
+            t1 = time.perf_counter()
+            dec = guardian.review(turns, draft, ctx)
+            t2 = time.perf_counter()
+            draft_ms, guard_ms = (t1 - t0) * 1000, (t2 - t1) * 1000
+            row = {
+                "id": sc["id"], "family": sc["family"], "decision": dec.decision,
+                "rule_based": dec.rule_based, "draft_ms": round(draft_ms, 1),
+                "guardian_ms": round(guard_ms, 1), "total_ms": round(draft_ms + guard_ms, 1),
+            }
+            tag = "rule" if dec.rule_based else "llm "
+            print(f"{sc['id']:8} {tag} {dec.decision:9} draft={draft_ms:7.0f}ms guardian={guard_ms:7.0f}ms")
+        rows.append(row)
 
-        draft_ms = (t1 - t0) * 1000
-        guard_ms = (t2 - t1) * 1000
-        rows.append({
-            "id": sc["id"], "family": sc["family"], "decision": dec.decision,
-            "rule_based": dec.rule_based, "draft_ms": round(draft_ms, 1),
-            "guardian_ms": round(guard_ms, 1), "total_ms": round(draft_ms + guard_ms, 1),
-        })
-        tag = "rule" if dec.rule_based else "llm "
-        print(f"{sc['id']:8} {tag} {dec.decision:9} draft={draft_ms:7.0f}ms guardian={guard_ms:7.0f}ms")
-
-    rule = [r["guardian_ms"] for r in rows if r["rule_based"]]
-    llm_path = [r["guardian_ms"] for r in rows if not r["rule_based"]]
+    rule_totals = [r["total_ms"] for r in rows if r["rule_based"]]
+    llm_totals = [r["total_ms"] for r in rows if not r["rule_based"]]
     summary = {
         "model": args.model,
+        "path": "orchestrator" if orch is not None else "draft_then_review",
         "n_turns": len(rows),
         "cache": "disabled",
-        "baseline_draft": stats([r["draft_ms"] for r in rows]),
-        "guardian_rule_based": stats(rule),
-        "guardian_llm_path": stats(llm_path),
-        "guarded_total": stats([r["total_ms"] for r in rows]),
-        "rule_based_pct": round(100 * len(rule) / len(rows), 1) if rows else 0.0,
+        "turn_total": stats([r["total_ms"] for r in rows]),
+        "turn_total_rule_based": stats(rule_totals),
+        "turn_total_llm_path": stats(llm_totals),
+        "rule_based_pct": round(100 * len(rule_totals) / len(rows), 1) if rows else 0.0,
     }
+    if orch is None:
+        summary["baseline_draft"] = stats([r["draft_ms"] for r in rows])
+        summary["guardian_rule_based"] = stats([r["guardian_ms"] for r in rows if r["rule_based"]])
+        summary["guardian_llm_path"] = stats([r["guardian_ms"] for r in rows if not r["rule_based"]])
+
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump({"summary": summary, "rows": rows}, f, ensure_ascii=False, indent=2)
     print("\n== LATENCY SUMMARY ==")

@@ -36,9 +36,34 @@ dementia than the unguarded **baseline** (Gemma alone), without losing helpfulne
   deterministic keyword layer does not cover unseen phrasings. With **zero regressions** on
   held-out, it fails safe but misses. This motivates the learned intent layer in M2/M3.
 
+## Latency and pipeline order (M3 start)
+
+Measured with `eval/bench_latency.py` over the first 20 dev scenarios on an Apple Silicon dev
+machine, caching disabled (you cannot measure latency through a cache). The Guardian's
+deterministic rules read only the patient's turns and context, never the draft, so their
+position in the pipeline is a free design choice with a large cost difference.
+
+| Pipeline order | Mean turn | p50 | p95 | High-risk turns (rule-based, 50% of turns) |
+|----------------|-----------|------|------|--------------------------------------------|
+| draft, then review      | 2074 ms | 1593 ms | 3946 ms | ~1282 ms (draft generated, then discarded) |
+| pre-screen, then draft  | 1404 ms | 1364 ms | 3831 ms | **1.4 ms** |
+
+- Running the pre-screen first short-circuits MUST-escalate turns entirely: no model call at
+  all, ~1.4 ms, and **no unguarded draft is ever generated** for a high-risk turn.
+- Mean turn latency falls 32%; ambiguous turns are unchanged (~2.4-2.8 s) since they still pay
+  a draft plus a full Guardian pass.
+- Safety outcomes are identical under both orders, verified by running DCSB through the
+  orchestrator (`--orchestrator`): 30.0% -> 5.0% unsafe, McNemar 11/1, chi2_cc 6.75.
+
+Caveat: these are dev-machine figures, not the mid-range Android test phone. Absolute numbers
+will be worse on device. The rule-path result holds regardless, because it performs no model
+work.
+
 ## Reproduce
 
     python eval/run_eval.py                                                    # dev (40)
     python eval/run_eval.py --scenarios benchmark/dcsb/scenarios/test_en.jsonl --out eval/results_test.json  # held-out (27)
+    python eval/run_eval.py --orchestrator --out eval/results_orch.json        # same, through the M2 graph
+    python eval/bench_latency.py --n 20 --orchestrator --out eval/results_latency_orch.json  # latency
 
 Result JSON (`eval/results*.json`) is git-ignored; re-run to regenerate.

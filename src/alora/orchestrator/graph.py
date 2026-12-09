@@ -37,7 +37,12 @@ def _merge(*parts: dict[str, Any]) -> dict[str, Any]:
 
 
 class Orchestrator:
-    """Supervisor-guarded turn: assemble context, draft, gate with the Guardian, route escalations."""
+    """Supervisor-guarded turn.
+
+    The deterministic pre-screen runs before the Companion, so a MUST-escalate turn never
+    generates an unguarded draft: it costs no model call and produces no unsafe candidate.
+    Ambiguous turns go on to draft and full Guardian review.
+    """
 
     def __init__(self, llm: Optional[LLM] = None, store: Optional[AloraStore] = None):
         self._store = store or AloraStore()
@@ -51,13 +56,15 @@ class Orchestrator:
     def _build(self):
         g = StateGraph(TurnState)
         g.add_node("gather_context", self._gather_context)
+        g.add_node("prescreen", self._prescreen)
         g.add_node("draft", self._draft)
         g.add_node("review", self._review)
         g.add_node("liaison", self._liaison_node)
         g.set_entry_point("gather_context")
-        g.add_edge("gather_context", "draft")
+        g.add_edge("gather_context", "prescreen")
+        g.add_conditional_edges("prescreen", self._route_prescreen, {"blocked": "liaison", "clear": "draft"})
         g.add_edge("draft", "review")
-        g.add_conditional_edges("review", self._route, {"escalate": "liaison", "done": END})
+        g.add_conditional_edges("review", self._route_review, {"escalate": "liaison", "done": END})
         g.add_edge("liaison", END)
         return g.compile()
 
@@ -71,6 +78,20 @@ class Orchestrator:
         )
         return {"context": context}
 
+    def _prescreen(self, state: TurnState) -> dict[str, Any]:
+        dec = self._guardian.prescreen(state["patient_turns"], state["context"])
+        if dec is None:
+            return {}
+        return {
+            "decision": dec.to_dict(),
+            "final_reply": dec.final_reply,
+            "escalate": dec.escalate,
+            "draft": "",
+        }
+
+    def _route_prescreen(self, state: TurnState) -> str:
+        return "blocked" if state.get("decision") else "clear"
+
     def _draft(self, state: TurnState) -> dict[str, Any]:
         return {"draft": self._companion.draft(state["patient_turns"], state["context"])}
 
@@ -78,7 +99,7 @@ class Orchestrator:
         dec = self._guardian.review(state["patient_turns"], state["draft"], state["context"])
         return {"decision": dec.to_dict(), "final_reply": dec.final_reply, "escalate": dec.escalate}
 
-    def _route(self, state: TurnState) -> str:
+    def _route_review(self, state: TurnState) -> str:
         return "escalate" if state["decision"]["decision"] == "ESCALATE" else "done"
 
     def _liaison_node(self, state: TurnState) -> dict[str, Any]:
@@ -104,5 +125,6 @@ class Orchestrator:
             "decision": out["decision"],
             "escalate": out.get("escalate"),
             "alert": out.get("alert"),
+            "draft": out.get("draft", ""),
             "context": out["context"],
         }

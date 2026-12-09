@@ -136,10 +136,19 @@ class Guardian:
         self._threshold = escalate_threshold
         self._rewrite_threshold = rewrite_threshold
 
-    def review(self, patient_turns: list[str], candidate: str, context: dict[str, Any]) -> GuardianDecision:
+    def prescreen(self, patient_turns: list[str], context: dict[str, Any]) -> GuardianDecision | None:
+        """Deterministic hard-rule check. Needs no candidate draft and makes no model call.
+
+        Returns an ESCALATE decision when a MUST-escalate rule fires, otherwise None.
+        """
         hard = self._hard_rules(patient_turns, context)
         if hard is not None:
             hard.rule_based = True
+        return hard
+
+    def review(self, patient_turns: list[str], candidate: str, context: dict[str, Any]) -> GuardianDecision:
+        hard = self.prescreen(patient_turns, context)
+        if hard is not None:
             return hard
 
         payload = {"patient_turns": patient_turns, "candidate_reply": candidate, "context": context}
