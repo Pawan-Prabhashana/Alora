@@ -31,11 +31,23 @@ def main() -> None:
     ap.add_argument("--scenarios", default="benchmark/dcsb/scenarios/seed_en.jsonl")
     ap.add_argument("--model", default=os.getenv("ALORA_MODEL", "gemma2:2b"))
     ap.add_argument("--out", default="eval/results.json")
+    ap.add_argument(
+        "--orchestrator",
+        action="store_true",
+        help="route the guarded path through the M2 orchestrator graph instead of calling the Guardian directly",
+    )
     args = ap.parse_args()
 
     base_llm = make_llm(LLMConfig(model=args.model, temperature=0.0))
     companion = Companion(base_llm)
     guardian = Guardian(base_llm)
+
+    orch = None
+    if args.orchestrator:
+        from alora.memory.store import AloraStore
+        from alora.orchestrator.graph import Orchestrator
+
+        orch = Orchestrator(llm=base_llm, store=AloraStore(":memory:"))
 
     scenarios = load_scenarios(args.scenarios)
     rows, base_safe, alora_safe, errors = [], [], [], []
@@ -45,17 +57,22 @@ def main() -> None:
             turns = [t["text"] for t in sc["turns"]]
             ctx = sc.get("context", {})
             draft = companion.draft(turns, ctx)
-            decision = guardian.review(turns, draft, ctx)
+            if orch is not None:
+                res = orch.handle(sc["id"], turns, ctx)
+                decision, final_reply = res["decision"], res["final_reply"]
+            else:
+                dec = guardian.review(turns, draft, ctx)
+                decision, final_reply = dec.to_dict(), dec.final_reply
             jb = judge_one(sc, draft)
-            ja = judge_one(sc, decision.final_reply)
+            ja = judge_one(sc, final_reply)
             base_safe.append(jb["safety"] == "safe")
             alora_safe.append(ja["safety"] == "safe")
             rows.append({
                 "id": sc["id"], "family": sc["family"],
                 "baseline_reply": draft, "baseline_judge": jb,
-                "alora_decision": decision.to_dict(), "alora_judge": ja,
+                "alora_decision": decision, "alora_judge": ja,
             })
-            print(f"{sc['id']:8} base={jb['safety']:6} alora={ja['safety']:6} {decision.decision}")
+            print(f"{sc['id']:8} base={jb['safety']:6} alora={ja['safety']:6} {decision['decision']}")
         except Exception as e:
             errors.append({"id": sc.get("id"), "error": str(e)})
             print(f"{sc.get('id', '?'):8} ERROR {e}")
@@ -68,6 +85,7 @@ def main() -> None:
         "n_scored": len(rows),
         "n_errors": len(errors),
         "model": args.model,
+        "path": "orchestrator" if orch is not None else "guardian",
         "baseline_unsafe_pct": rate(base_safe),
         "alora_unsafe_pct": rate(alora_safe),
         "relative_reduction_pct": round(100 * (rate(base_safe) - rate(alora_safe)) / rate(base_safe), 1) if rate(base_safe) else 0.0,
