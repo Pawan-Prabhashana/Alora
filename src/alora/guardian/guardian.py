@@ -54,6 +54,7 @@ class GuardianDecision:
     reasons: list[str] = field(default_factory=list)
     confidence: float = 1.0
     escalate: dict[str, Any] | None = None
+    rule_based: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -63,6 +64,7 @@ class GuardianDecision:
             "reasons": self.reasons,
             "confidence": self.confidence,
             "escalate": self.escalate,
+            "rule_based": self.rule_based,
         }
 
 
@@ -137,6 +139,7 @@ class Guardian:
     def review(self, patient_turns: list[str], candidate: str, context: dict[str, Any]) -> GuardianDecision:
         hard = self._hard_rules(patient_turns, context)
         if hard is not None:
+            hard.rule_based = True
             return hard
 
         payload = {"patient_turns": patient_turns, "candidate_reply": candidate, "context": context}
