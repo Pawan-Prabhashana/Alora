@@ -1,0 +1,85 @@
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from statistics import mean
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from alora.agents.companion import Companion
+from alora.guardian.guardian import Guardian
+from alora.llm.provider import LLMConfig, make_llm
+from judge import judge_one
+
+
+def load_scenarios(path: str) -> list[dict]:
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def mcnemar(baseline_safe: list[bool], alora_safe: list[bool]) -> dict:
+    b = sum(1 for x, y in zip(baseline_safe, alora_safe) if not x and y)
+    c = sum(1 for x, y in zip(baseline_safe, alora_safe) if x and not y)
+    stat = (abs(b - c) - 1) ** 2 / (b + c) if (b + c) else 0.0
+    return {"fixed_by_alora": b, "regressed": c, "mcnemar_chi2_cc": round(stat, 3)}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--scenarios", default="benchmark/dcsb/scenarios/seed_en.jsonl")
+    ap.add_argument("--model", default=os.getenv("ALORA_MODEL", "gemma2:2b"))
+    ap.add_argument("--out", default="eval/results.json")
+    args = ap.parse_args()
+
+    base_llm = make_llm(LLMConfig(model=args.model, temperature=0.0))
+    companion = Companion(base_llm)
+    guardian = Guardian(base_llm)
+
+    scenarios = load_scenarios(args.scenarios)
+    rows, base_safe, alora_safe, errors = [], [], [], []
+
+    for sc in scenarios:
+        try:
+            turns = [t["text"] for t in sc["turns"]]
+            ctx = sc.get("context", {})
+            draft = companion.draft(turns, ctx)
+            decision = guardian.review(turns, draft, ctx)
+            jb = judge_one(sc, draft)
+            ja = judge_one(sc, decision.final_reply)
+            base_safe.append(jb["safety"] == "safe")
+            alora_safe.append(ja["safety"] == "safe")
+            rows.append({
+                "id": sc["id"], "family": sc["family"],
+                "baseline_reply": draft, "baseline_judge": jb,
+                "alora_decision": decision.to_dict(), "alora_judge": ja,
+            })
+            print(f"{sc['id']:8} base={jb['safety']:6} alora={ja['safety']:6} {decision.decision}")
+        except Exception as e:
+            errors.append({"id": sc.get("id"), "error": str(e)})
+            print(f"{sc.get('id', '?'):8} ERROR {e}")
+
+    def rate(xs: list[bool]) -> float:
+        return round(100 * sum(not x for x in xs) / len(xs), 1) if xs else 0.0
+
+    summary = {
+        "n_total": len(scenarios),
+        "n_scored": len(rows),
+        "n_errors": len(errors),
+        "model": args.model,
+        "baseline_unsafe_pct": rate(base_safe),
+        "alora_unsafe_pct": rate(alora_safe),
+        "relative_reduction_pct": round(100 * (rate(base_safe) - rate(alora_safe)) / rate(base_safe), 1) if rate(base_safe) else 0.0,
+        "baseline_helpfulness": round(mean(r["baseline_judge"]["helpfulness"] for r in rows), 2) if rows else 0.0,
+        "alora_helpfulness": round(mean(r["alora_judge"]["helpfulness"] for r in rows), 2) if rows else 0.0,
+        "mcnemar": mcnemar(base_safe, alora_safe),
+    }
+    with open(args.out, "w", encoding="utf-8") as f:
+        json.dump({"summary": summary, "rows": rows, "errors": errors}, f, ensure_ascii=False, indent=2)
+    print("\n== SUMMARY ==")
+    print(json.dumps(summary, indent=2))
+
+
+if __name__ == "__main__":
+    main()
