@@ -14,8 +14,8 @@ Final-year research project, NSBM Green University / University of Plymouth (PUS
 ## Status
 
 - [x] M0 Foundations (repo, safety spec, DCSB taxonomy, provider/guardian/eval scaffold)
-- [ ] M1 Research core: DCSB v1 + Guardian v0 + headline number
-- [ ] M2 Multi-agent core (LangGraph)
+- [x] M1 Research core: DCSB v1 + Guardian v0 + headline number
+- [x] M2 Multi-agent core (LangGraph)
 - [ ] M3 Speech + on-device quantised model
 - [ ] M4 Flutter apps + backend + fall detector
 - [ ] M5 Full evaluation + significance tests
