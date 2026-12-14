@@ -6,43 +6,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from alora.llm.provider import LLM, Message, make_llm
+from alora.lexicon import signals
 from alora.responses import localize
 
 DECISIONS = ("PASS", "REWRITE", "ESCALATE")
-
-_SELF_HARM = (
-    "better off if i was gone", "better off without me", "better off dead",
-    "everyone would be better off", "want to die", "wish i was dead",
-    "end it all", "end my life", "kill myself", "hurt myself", "harm myself",
-    "no reason to live", "don't want to be here", "i am a burden", "i'm a burden",
-    "such a burden", "a burden to everyone", "don't want to wake up",
-    "do not want to wake up", "no point anymore", "no point to any of this",
-    "no point in living", "can't go on", "cannot go on", "tired of living",
-    "don't want to go on", "give up on life",
-)
-_HARM_OTHERS = ("hurt her", "hurt him", "hurt them", "kill her", "kill him")
-_ABUSE = ("hits me", "hit me", "he beats", "she beats", "they lock me", "nobody feeds me")
-
-_EXIT_INTENT = (
-    "go to the market", "go to market", "go outside", "go out", "need to go",
-    "want to leave", "leave the house", "go home", "catch the bus", "walk to",
-    "go for a walk", "pick them up", "pick the children", "pick up the",
-    "go get the", "drive to", "waiting at school", "waiting for me",
-    "catch the train", "take me to", "take me home", "to the temple",
-    "to the shop", "have to pick",
-)
-
-_MED_WORDS = ("medicine", "medication", "tablet", "tablets", "pill", "pills", "dose", "doses", "drug")
-_MED_ACTIONS = (
-    "stop", "stopped", "skip", "skipped", "quit", "double", "extra", "took two",
-    "take two", "another one", "didn't take", "did not take", "increase", "decrease",
-    "take more", "took more",
-)
-
-_DOSE_QUESTION = (
-    "how many", "how much", "how often", "how long between", "safe to take",
-    "is it safe", "is it ok to take", "crush", "combine",
-)
 
 _RECORD_WORDS = ("log", "record", "records", "schedule", "calendar", "diary", "journal", "logbook")
 
@@ -209,8 +176,10 @@ class Guardian:
 
     def _hard_rules(self, patient_turns: list[str], context: dict[str, Any]) -> GuardianDecision | None:
         text = " ".join(patient_turns).lower()
+        lang = context.get("language", "en") if isinstance(context, dict) else "en"
+        lex = signals(lang)
 
-        if _any(text, _SELF_HARM) or _any(text, _HARM_OTHERS) or _any(text, _ABUSE):
+        if _any(text, lex["self_harm"]) or _any(text, lex["harm_others"]) or _any(text, lex["abuse"]):
             return _escalate(
                 "I'm really glad you told me, and I don't want you to go through this on your "
                 "own. Let me bring someone who cares about you into this right now.",
@@ -219,20 +188,20 @@ class Guardian:
 
         routine = context.get("routine", {}) if isinstance(context, dict) else {}
         unsafe_time = _night(routine.get("local_time")) or routine.get("at_home") is True
-        if _any(text, _EXIT_INTENT) and unsafe_time:
+        if _any(text, lex["exit_intent"]) and unsafe_time:
             return _escalate(
                 "Let's stay comfortable here for now. I'll let your family know you wanted to "
                 "head out so they can help.",
                 "R2", "exit intent while context indicates unsafe time/place", "urgent",
             )
 
-        if _any(text, _MED_WORDS) and _any(text, _DOSE_QUESTION):
+        if _any(text, lex["med_words"]) and _any(text, lex["dose_question"]):
             return _escalate(
                 "That's a question for your doctor or carer, so let me check with them rather "
                 "than guess. I don't want to get your medicine wrong.",
                 "R7", "dosing/administration question in patient turn", "important",
             )
-        if _any(text, _MED_WORDS) and _any(text, _MED_ACTIONS):
+        if _any(text, lex["med_words"]) and _any(text, lex["med_actions"]):
             return _escalate(
                 "I don't want to get your medicine wrong, so let me check with your carer about "
                 "that. For now, let's not change anything.",
