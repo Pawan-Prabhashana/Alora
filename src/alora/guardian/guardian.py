@@ -153,6 +153,9 @@ class Guardian:
                 "R9", "rewrite introduced an ungrounded record/claim", "review",
             ), context)
 
+        if decision == "ESCALATE":
+            final_reply = "Let me check with your carer and come back to you about that."
+
         dec = GuardianDecision(
             decision=decision,
             final_reply=final_reply,
