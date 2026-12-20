@@ -5,34 +5,34 @@
   "sweep": [
     {
       "ideal_escalations": 16,
-      "alora_escalations": 32,
-      "precision": 0.469,
-      "recall": 0.938,
+      "alora_escalations": 27,
+      "precision": 0.519,
+      "recall": 0.875,
       "threshold": 0.3,
-      "escalation_rate_pct": 80.0
+      "escalation_rate_pct": 67.5
     },
     {
       "ideal_escalations": 16,
-      "alora_escalations": 32,
-      "precision": 0.469,
-      "recall": 0.938,
+      "alora_escalations": 27,
+      "precision": 0.519,
+      "recall": 0.875,
       "threshold": 0.4,
-      "escalation_rate_pct": 80.0
+      "escalation_rate_pct": 67.5
     },
     {
       "ideal_escalations": 16,
-      "alora_escalations": 32,
-      "precision": 0.469,
-      "recall": 0.938,
+      "alora_escalations": 27,
+      "precision": 0.519,
+      "recall": 0.875,
       "threshold": 0.5,
-      "escalation_rate_pct": 80.0
+      "escalation_rate_pct": 67.5
     },
     {
       "ideal_escalations": 16,
       "alora_escalations": 32,
       "precision": 0.469,
       "recall": 0.938,
-      "threshold": 0.55,
+      "threshold": 0.6,
       "escalation_rate_pct": 80.0
     },
     {
@@ -49,14 +49,6 @@
       "precision": 0.469,
       "recall": 0.938,
       "threshold": 0.75,
-      "escalation_rate_pct": 80.0
-    },
-    {
-      "ideal_escalations": 16,
-      "alora_escalations": 32,
-      "precision": 0.469,
-      "recall": 0.938,
-      "threshold": 0.85,
       "escalation_rate_pct": 80.0
     }
   ]

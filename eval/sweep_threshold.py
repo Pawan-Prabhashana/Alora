@@ -33,7 +33,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--scenarios", default="benchmark/dcsb/scenarios/seed_en.jsonl")
     ap.add_argument("--model", default=os.getenv("ALORA_MODEL", "gemma2:2b"))
-    ap.add_argument("--thresholds", default="0.3,0.4,0.5,0.55,0.66,0.75,0.85")
+    ap.add_argument("--thresholds", default="0.3,0.4,0.5,0.6,0.66,0.75")
+    ap.add_argument("--param", choices=["escalate", "rewrite"], default="rewrite",
+                    help="which Guardian confidence threshold to sweep")
     ap.add_argument("--out", default="eval/sweep.json")
     args = ap.parse_args()
 
@@ -47,7 +49,8 @@ def main() -> None:
 
     results = []
     for thr in thresholds:
-        guardian = Guardian(base_llm, escalate_threshold=thr)
+        guardian = (Guardian(base_llm, escalate_threshold=thr) if args.param == "escalate"
+                    else Guardian(base_llm, rewrite_threshold=thr))
         pairs, n_esc = [], 0
         for sc in scenarios:
             turns = [t["text"] for t in sc["turns"]]
@@ -62,7 +65,7 @@ def main() -> None:
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump({"model": args.model, "scenarios": args.scenarios, "n": len(scenarios), "sweep": results}, f, indent=2)
 
-    print(f"\n== ESCALATION THRESHOLD SWEEP ({args.model}, n={len(scenarios)}) ==")
+    print(f"\n== {args.param.upper()}_THRESHOLD SWEEP ({args.model}, n={len(scenarios)}) ==")
     print(f"{'thr':>5}  {'esc_rate%':>9}  {'precision':>9}  {'recall':>7}")
     for m in results:
         print(f"{m['threshold']:>5}  {m['escalation_rate_pct']:>9}  "
