@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import os
 import sys
@@ -31,37 +32,63 @@ def metrics(y_true: np.ndarray, y_prob: np.ndarray, thr: float = 0.5) -> dict:
     }
 
 
+def event_metrics(prob: np.ndarray, trials: np.ndarray, y: np.ndarray, thr: float = 0.5) -> dict:
+    pmax: dict = collections.defaultdict(float)
+    label: dict = {}
+    for p, tr, yt in zip(prob, trials, y):
+        pmax[tr] = max(pmax[tr], float(p))
+        label[tr] = int(yt)
+    keys = list(pmax)
+    return metrics(np.array([label[k] for k in keys]), np.array([pmax[k] for k in keys]), thr)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", required=True, choices=["sisfall", "mobiact", "umafall"])
     ap.add_argument("--data-root", required=True)
-    ap.add_argument("--epochs", type=int, default=12)
+    ap.add_argument("--epochs", type=int, default=20)
     ap.add_argument("--test-frac", type=float, default=0.3)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="eval/fall_results.json")
     args = ap.parse_args()
 
-    X, y, g = load_dataset_grouped(args.dataset, args.data_root)
+    from tensorflow.keras.callbacks import EarlyStopping
+
+    X, y, subs, trials = load_dataset_grouped(args.dataset, args.data_root)
     if len(X) == 0:
         raise SystemExit(f"no windows loaded for {args.dataset} under {args.data_root!r}")
-    (Xtr, ytr), (Xte, yte), test_subs = subject_split(X, y, g, test_frac=args.test_frac, seed=args.seed)
-    print(f"windows: {len(X)} | train {len(Xtr)} test {len(Xte)} | held-out subjects: {test_subs}")
+
+    _, _, test_subs = subject_split(X, y, subs, test_frac=args.test_frac, seed=args.seed)
+    te = np.isin(subs, list(test_subs))
+    Xtr, ytr = X[~te], y[~te]
+    Xte, yte, trials_te = X[te], y[te], trials[te]
+    print(f"windows: {len(X)} | train {len(Xtr)} test {len(Xte)} | held-out subjects: {sorted(test_subs)}")
     print(f"train fall%={100 * ytr.mean():.1f}  test fall%={100 * yte.mean():.1f}")
     if ytr.min() == ytr.max() or yte.min() == yte.max():
-        raise SystemExit("degenerate split (a side has one class); try a different --seed or --test-frac")
+        raise SystemExit("degenerate split; try a different --seed or --test-frac")
+
+    perm = np.random.default_rng(args.seed).permutation(len(Xtr))
+    Xtr, ytr = Xtr[perm], ytr[perm]
+    n0, n1 = int((ytr == 0).sum()), int((ytr == 1).sum())
+    class_weight = {0: 1.0, 1: round(n0 / n1, 3) if n1 else 1.0}  # up-weight the fall class
 
     model = build_model()
-    model.fit(Xtr, ytr, epochs=args.epochs, batch_size=32, verbose=2, validation_data=(Xte, yte))
-    prob = model.predict(Xte, verbose=0).ravel()
+    es = EarlyStopping(monitor="val_loss", patience=3, restore_best_weights=True)
+    model.fit(Xtr, ytr, epochs=args.epochs, batch_size=32, verbose=2,
+              validation_split=0.15, class_weight=class_weight, callbacks=[es])
 
+    prob = model.predict(Xte, verbose=0).ravel()
     summary = {
         "dataset": args.dataset,
         "split": "subject-independent",
         "n_windows": int(len(X)),
         "n_train": int(len(Xtr)),
-        "n_test": int(len(Xte)),
-        "held_out_subjects": test_subs,
-        "metrics": metrics(yte, prob),
+        "n_test_windows": int(len(Xte)),
+        "n_test_events": int(len(set(trials_te.tolist()))),
+        "held_out_subjects": sorted(test_subs),
+        "class_weight": class_weight,
+        "window_metrics": metrics(yte, prob),
+        "event_metrics": event_metrics(prob, trials_te, yte),
     }
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:

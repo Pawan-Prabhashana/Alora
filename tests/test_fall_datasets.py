@@ -28,7 +28,7 @@ def test_sisfall_loader():
                 ax, ay, az = rng.integers(-20, 20), rng.integers(-20, 20), 256 + rng.integers(-15, 15)
                 lines.append(f"{ax},{ay},{az}, 0,0,0, 0,0,0;")
             _write(os.path.join(d, fn), "\n".join(lines))
-        X, y, _ = load_sisfall(d)
+        X, y, _, _ = load_sisfall(d)
         assert X.shape[1:] == (WINDOW, CHANNELS) and len(X) > 0
         assert set(y.tolist()) == {0, 1}
 
@@ -41,7 +41,7 @@ def test_mobiact_loader():
                 rows.append(f"{i},{i*0.01:.2f},{rng.normal(0,0.3):.3f},{rng.normal(0,0.3):.3f},"
                             f"{9.8+rng.normal(0,0.3):.3f},0.0,X")
             _write(os.path.join(d, fn), "\n".join(rows))
-        X, y, _ = load_mobiact(d)
+        X, y, _, _ = load_mobiact(d)
         assert X.shape[1:] == (WINDOW, CHANNELS) and len(X) > 0
         assert set(y.tolist()) == {0, 1}
 
@@ -54,7 +54,7 @@ def test_umafall_loader():
                 rows.append(f"{i};{i};{rng.normal(0,0.05):.4f};{rng.normal(0,0.05):.4f};"
                             f"{1.0+rng.normal(0,0.05):.4f};0;0")  # g units -> auto-scaled
             _write(os.path.join(d, fn), "\n".join(rows))
-        X, y, _ = load_umafall(d)
+        X, y, _, _ = load_umafall(d)
         assert X.shape[1:] == (WINDOW, CHANNELS) and len(X) > 0
         assert set(y.tolist()) == {0, 1}
         # g-unit input should have been scaled to ~9.8 m/s^2 before normalization (sanity: finite)
@@ -72,7 +72,7 @@ def test_subject_grouping_and_split():
                     ax, ay, az = rng.integers(-20, 20), rng.integers(-20, 20), 256 + rng.integers(-15, 15)
                     lines.append(f"{ax},{ay},{az}, 0,0,0, 0,0,0;")
                 _write(os.path.join(d, f"{prefix}_{subj}_R01.txt"), "\n".join(lines))
-        X, y, g = load_dataset_grouped("sisfall", d)
+        X, y, g, tr = load_dataset_grouped("sisfall", d)
         assert set(g.tolist()) == {"SA01", "SA02"}
         (Xtr, ytr), (Xte, yte), test_subs = subject_split(X, y, g, test_frac=0.5, seed=0)
         assert len(test_subs) == 1 and len(Xtr) > 0 and len(Xte) > 0

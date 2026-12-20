@@ -38,18 +38,20 @@ def _subject(dataset: str, name: str) -> str:
     return name
 
 
-def _collect(dataset: str, rows_label_subject) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    xs, ys, gs = [], [], []
-    for acc, label, subj in rows_label_subject:
+def _collect(dataset: str, rows_label_subject_trial):
+    xs, ys, gs, ts = [], [], [], []
+    for acc, label, subj, trial in rows_label_subject_trial:
         w = _windows_from_stream(acc)
         if len(w):
             xs.append(w)
             ys += [label] * len(w)
             gs += [subj] * len(w)
+            ts += [trial] * len(w)
     if not xs:
-        return (np.empty((0, WINDOW, 4), dtype=np.float32),
-                np.empty((0,), dtype=np.int32), np.empty((0,), dtype=object))
-    return np.concatenate(xs).astype(np.float32), np.asarray(ys, dtype=np.int32), np.asarray(gs, dtype=object)
+        empty = np.empty((0,), dtype=object)
+        return np.empty((0, WINDOW, 4), dtype=np.float32), np.empty((0,), dtype=np.int32), empty, empty
+    return (np.concatenate(xs).astype(np.float32), np.asarray(ys, dtype=np.int32),
+            np.asarray(gs, dtype=object), np.asarray(ts, dtype=object))
 
 
 def load_sisfall(root: str):
@@ -69,7 +71,8 @@ def load_sisfall(root: str):
                 except ValueError:
                     continue
             if len(rows) >= WINDOW:
-                yield np.asarray(rows, dtype=np.float32) * SISFALL_G_PER_LSB * GRAVITY, label, _subject("sisfall", name)
+                yield (np.asarray(rows, dtype=np.float32) * SISFALL_G_PER_LSB * GRAVITY, label,
+                       _subject("sisfall", name), os.path.splitext(name)[0])
     return _collect("sisfall", gen())
 
 
@@ -96,7 +99,8 @@ def load_mobiact(root: str):
                     except (ValueError, IndexError):
                         continue
             if len(rows) >= WINDOW:
-                yield _to_ms2_if_g(np.asarray(rows, dtype=np.float32)), label, _subject("mobiact", name)
+                yield (_to_ms2_if_g(np.asarray(rows, dtype=np.float32)), label,
+                       _subject("mobiact", name), os.path.splitext(name)[0])
     return _collect("mobiact", gen())
 
 
@@ -133,7 +137,8 @@ def load_umafall(root: str):
             ids = arr[:, 3].astype(int)
             vals, counts = np.unique(ids, return_counts=True)
             keep = vals[int(np.argmax(counts))]
-            yield _to_ms2_if_g(arr[ids == keep][:, :3]), label, _subject("umafall", name)
+            yield (_to_ms2_if_g(arr[ids == keep][:, :3]), label,
+                   _subject("umafall", name), os.path.splitext(name)[0])
     return _collect("umafall", gen())
 
 
@@ -147,7 +152,7 @@ def load_dataset_grouped(name: str, root: str):
 
 
 def load_dataset(name: str, root: str, seed: int = 0, shuffle: bool = True):
-    x, y, _ = load_dataset_grouped(name, root)
+    x, y, _, _ = load_dataset_grouped(name, root)
     if shuffle and len(x):
         perm = np.random.default_rng(seed).permutation(len(x))
         x, y = x[perm], y[perm]

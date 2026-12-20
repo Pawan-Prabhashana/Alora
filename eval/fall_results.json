@@ -1,0 +1,25 @@
+{
+  "dataset": "umafall",
+  "split": "subject-independent",
+  "n_windows": 33861,
+  "n_train": 26274,
+  "n_test": 7587,
+  "held_out_subjects": [
+    "01",
+    "03",
+    "04",
+    "11",
+    "13",
+    "15"
+  ],
+  "metrics": {
+    "accuracy": 0.868,
+    "precision": 0.747,
+    "recall": 0.709,
+    "f1": 0.728,
+    "tp": 1340,
+    "fp": 453,
+    "fn": 550,
+    "tn": 5244
+  }
+}
