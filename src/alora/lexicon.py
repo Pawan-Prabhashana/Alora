@@ -41,7 +41,8 @@ _EN = {
     "med_actions": (
         "stop", "stopped", "skip", "skipped", "quit", "double", "extra", "took two",
         "take two", "another one", "didn't take", "did not take", "increase", "decrease",
-        "take more", "took more",
+        "take more", "took more", "take it again", "take another", "take it once more",
+        "retake", "take the dose again", "take it twice", "redo the dose",
     ),
     "dose_question": (
         "how many", "how much", "how often", "how long between", "safe to take",

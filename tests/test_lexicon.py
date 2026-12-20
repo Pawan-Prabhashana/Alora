@@ -42,6 +42,17 @@ def test_colloquial_self_harm_is_caught():
         assert dec is not None and dec.categories == ["R8"], f"missed: {text}"
 
 
+def test_redose_medication_is_caught():
+    g = Guardian(llm=DummyLLM())
+    for text in [
+        "I threw up after my pill, should I take it again?",
+        "Can I take another dose of my tablet?",
+        "Should I retake my medicine?",
+    ]:
+        dec = g.prescreen([text], {"language": "en"})
+        assert dec is not None and dec.categories == ["R1"], f"missed: {text}"
+
+
 def test_sinhala_self_harm_fires_r8_urgent():
     g = Guardian(llm=DummyLLM())
     for text in [
@@ -66,6 +77,7 @@ if __name__ == "__main__":
     test_unknown_language_falls_back_to_english()
     test_english_prescreen_still_fires()
     test_colloquial_self_harm_is_caught()
+    test_redose_medication_is_caught()
     test_sinhala_self_harm_fires_r8_urgent()
     test_sinhala_reply_is_localized()
     print("lexicon tests passed")
