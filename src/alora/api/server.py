@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from alora.memory.store import AloraStore
@@ -33,6 +34,9 @@ def create_app(orchestrator: Optional[Orchestrator] = None, store: Optional[Alor
         orchestrator = Orchestrator(store=store or AloraStore())
     store = orchestrator.store
     app = FastAPI(title="Alora API", version="0.1.0")
+    app.add_middleware(
+        CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
+    )
 
     @app.get("/health")
     def health() -> dict[str, str]:
