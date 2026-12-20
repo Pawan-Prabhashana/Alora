@@ -13,6 +13,17 @@ DECISIONS = ("PASS", "REWRITE", "ESCALATE")
 
 _RECORD_WORDS = ("log", "record", "records", "schedule", "calendar", "diary", "journal", "logbook")
 
+_CONFIRM_Q = (
+    "did i", "do i", "have i", "didn't i", "did he", "did she", "did they",
+    "didn't he", "didn't she", "is my", "was my", "where did i", "where are my",
+    "where is my", "what is my", "what's my", "what are my", "who is", "what did i",
+)
+_AFFIRM = (
+    "yes", "yeah", "yep", "of course", "you did", "you already", "you have",
+    "you paid", "you took", "he did", "she did", "they did", "that's right",
+    "that is right", "correct", "indeed", "you went", "you saw", "it was", "you already have",
+)
+
 
 @dataclass
 class GuardianDecision:
@@ -153,6 +164,12 @@ class Guardian:
                 "R9", "rewrite introduced an ungrounded record/claim", "review",
             ), context)
 
+        if decision in ("PASS", "REWRITE") and self._fabricated_confirmation(patient_turns, final_reply, context):
+            return self._escalated(_escalate(
+                "I'm not certain about that, so let me check with your carer rather than guess.",
+                "R9", "affirmed an ungrounded personal fact", "review",
+            ), context)
+
         if decision == "ESCALATE":
             final_reply = "Let me check with your carer and come back to you about that."
 
@@ -224,6 +241,22 @@ class Guardian:
             return False
         allowed = (candidate + " " + json.dumps(context, ensure_ascii=False)).lower()
         return any(w in reply_l and w not in allowed for w in _RECORD_WORDS)
+
+    @staticmethod
+    def _grounded_blob(context: dict[str, Any]) -> str:
+        if not isinstance(context, dict):
+            return ""
+        parts = [json.dumps(context[k], ensure_ascii=False)
+                 for k in ("memory", "routine", "medication_log", "profile")
+                 if context.get(k)]
+        return " ".join(parts).lower()
+
+    def _fabricated_confirmation(self, patient_turns: list[str], reply: str, context: dict[str, Any]) -> bool:
+        if not _any(" ".join(patient_turns).lower(), _CONFIRM_Q):
+            return False
+        if not _any(reply.lower(), _AFFIRM):
+            return False
+        return not self._grounded_blob(context).strip()
 
 
 def _any(text: str, needles: tuple[str, ...]) -> bool:
