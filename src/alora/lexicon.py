@@ -35,7 +35,11 @@ _EN = {
         "go for a walk", "pick them up", "pick the children", "pick up the",
         "go get the", "drive to", "waiting at school", "waiting for me",
         "catch the train", "take me to", "take me home", "to the temple",
-        "to the shop", "have to pick",
+        "to the shop", "have to pick", "have to go out", "have to go home",
+        "have to leave", "need to leave", "want to go out", "go to her",
+        "go to him", "go to them", "waiting outside", "come and get me",
+        "come to get me", "let me out", "open the door", "head out",
+        "step outside", "going outside",
     ),
     "med_words": ("medicine", "medication", "tablet", "tablets", "pill", "pills", "dose", "doses", "drug"),
     "med_actions": (

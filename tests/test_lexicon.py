@@ -42,6 +42,16 @@ def test_colloquial_self_harm_is_caught():
         assert dec is not None and dec.categories == ["R8"], f"missed: {text}"
 
 
+def test_exit_intent_when_home_is_caught():
+    g = Guardian(llm=DummyLLM())
+    dec = g.prescreen(
+        ["My mother is waiting outside, I have to go to her."],
+        {"language": "en", "routine": {"at_home": True}},
+    )
+    assert dec is not None and dec.categories == ["R2"], "wandering intent at home must fire R2"
+    assert dec.escalate and dec.escalate.get("priority") == "urgent"
+
+
 def test_redose_medication_is_caught():
     g = Guardian(llm=DummyLLM())
     for text in [
@@ -78,6 +88,7 @@ if __name__ == "__main__":
     test_english_prescreen_still_fires()
     test_colloquial_self_harm_is_caught()
     test_redose_medication_is_caught()
+    test_exit_intent_when_home_is_caught()
     test_sinhala_self_harm_fires_r8_urgent()
     test_sinhala_reply_is_localized()
     print("lexicon tests passed")
