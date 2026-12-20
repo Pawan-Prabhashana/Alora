@@ -4,6 +4,7 @@ import argparse
 import collections
 import json
 import os
+import statistics
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
@@ -33,8 +34,6 @@ def metrics(y_true: np.ndarray, y_prob: np.ndarray, thr: float = 0.5) -> dict:
 
 
 def event_metrics(prob: np.ndarray, trials: np.ndarray, y: np.ndarray, thr: float = 0.5, k: int = 1) -> dict:
-    """Per-trial detection. A fall is declared when >= k consecutive windows exceed thr
-    (k=1 is the naive 'any window' rule, which over-alarms; k>1 debounces it)."""
     seq: dict = collections.OrderedDict()
     label: dict = {}
     for p, tr, yt in zip(prob, trials, y):
@@ -53,62 +52,83 @@ def event_metrics(prob: np.ndarray, trials: np.ndarray, y: np.ndarray, thr: floa
     return metrics(np.array(ev_true), np.array(ev_pred, dtype=float), 0.5)
 
 
+def run_once(X, y, subs, trials, seed, epochs, event_k):
+    from tensorflow.keras.callbacks import EarlyStopping
+
+    _, _, test_subs = subject_split(X, y, subs, test_frac=0.3, seed=seed)
+    te = np.isin(subs, list(test_subs))
+    Xtr, ytr = X[~te], y[~te]
+    Xte, yte, trials_te = X[te], y[te], trials[te]
+    if ytr.min() == ytr.max() or yte.min() == yte.max():
+        raise SystemExit(f"degenerate split at seed {seed}; try other seeds")
+
+    perm = np.random.default_rng(seed).permutation(len(Xtr))
+    Xtr, ytr = Xtr[perm], ytr[perm]
+    n0, n1 = int((ytr == 0).sum()), int((ytr == 1).sum())
+    cw = {0: 1.0, 1: round(n0 / n1, 3) if n1 else 1.0}
+
+    model = build_model()
+    es = EarlyStopping(monitor="val_loss", patience=3, restore_best_weights=True)
+    model.fit(Xtr, ytr, epochs=epochs, batch_size=32, verbose=0,
+              validation_split=0.15, class_weight=cw, callbacks=[es])
+    prob = model.predict(Xte, verbose=0).ravel()
+    return {
+        "seed": seed,
+        "held_out_subjects": sorted(test_subs),
+        "window": metrics(yte, prob),
+        "event": {"k": event_k, **event_metrics(prob, trials_te, yte, k=event_k)},
+        "event_k_sweep": {str(kk): event_metrics(prob, trials_te, yte, k=kk) for kk in (1, 2, 3, 5, 7, 10, 15)},
+    }
+
+
+def _agg(runs, block):
+    out = {}
+    for key in ("accuracy", "precision", "recall", "f1"):
+        vals = [r[block][key] for r in runs]
+        out[key] = {"mean": round(statistics.mean(vals), 3),
+                    "std": round(statistics.pstdev(vals), 3) if len(vals) > 1 else 0.0}
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", required=True, choices=["sisfall", "mobiact", "umafall"])
     ap.add_argument("--data-root", required=True)
     ap.add_argument("--epochs", type=int, default=20)
-    ap.add_argument("--test-frac", type=float, default=0.3)
-    ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--event-k", type=int, default=7, help="consecutive positive windows to declare a fall")
+    ap.add_argument("--seeds", type=int, default=1, help="number of subject-split seeds to average over")
+    ap.add_argument("--event-k", type=int, default=7)
     ap.add_argument("--out", default="eval/fall_results.json")
     args = ap.parse_args()
-
-    from tensorflow.keras.callbacks import EarlyStopping
 
     X, y, subs, trials = load_dataset_grouped(args.dataset, args.data_root)
     if len(X) == 0:
         raise SystemExit(f"no windows loaded for {args.dataset} under {args.data_root!r}")
+    print(f"{args.dataset}: {len(X)} windows, {len(set(subs.tolist()))} subjects, fall%={100 * y.mean():.1f}")
 
-    _, _, test_subs = subject_split(X, y, subs, test_frac=args.test_frac, seed=args.seed)
-    te = np.isin(subs, list(test_subs))
-    Xtr, ytr = X[~te], y[~te]
-    Xte, yte, trials_te = X[te], y[te], trials[te]
-    print(f"windows: {len(X)} | train {len(Xtr)} test {len(Xte)} | held-out subjects: {sorted(test_subs)}")
-    print(f"train fall%={100 * ytr.mean():.1f}  test fall%={100 * yte.mean():.1f}")
-    if ytr.min() == ytr.max() or yte.min() == yte.max():
-        raise SystemExit("degenerate split; try a different --seed or --test-frac")
+    runs = []
+    for s in range(args.seeds):
+        r = run_once(X, y, subs, trials, seed=s, epochs=args.epochs, event_k=args.event_k)
+        runs.append(r)
+        w, e = r["window"], r["event"]
+        print(f"seed {s}: window P/R/F1 {w['precision']}/{w['recall']}/{w['f1']}  "
+              f"event(k={args.event_k}) P/R/F1 {e['precision']}/{e['recall']}/{e['f1']}")
 
-    perm = np.random.default_rng(args.seed).permutation(len(Xtr))
-    Xtr, ytr = Xtr[perm], ytr[perm]
-    n0, n1 = int((ytr == 0).sum()), int((ytr == 1).sum())
-    class_weight = {0: 1.0, 1: round(n0 / n1, 3) if n1 else 1.0}  # up-weight the fall class
-
-    model = build_model()
-    es = EarlyStopping(monitor="val_loss", patience=3, restore_best_weights=True)
-    model.fit(Xtr, ytr, epochs=args.epochs, batch_size=32, verbose=2,
-              validation_split=0.15, class_weight=class_weight, callbacks=[es])
-
-    prob = model.predict(Xte, verbose=0).ravel()
     summary = {
         "dataset": args.dataset,
         "split": "subject-independent",
+        "seeds": args.seeds,
+        "event_k": args.event_k,
         "n_windows": int(len(X)),
-        "n_train": int(len(Xtr)),
-        "n_test_windows": int(len(Xte)),
-        "n_test_events": int(len(set(trials_te.tolist()))),
-        "held_out_subjects": sorted(test_subs),
-        "class_weight": class_weight,
-        "window_metrics": metrics(yte, prob),
-        "event_any_window": event_metrics(prob, trials_te, yte, k=1),
-        "event_debounced": {"k": args.event_k, **event_metrics(prob, trials_te, yte, k=args.event_k)},
-        "event_k_sweep": {str(kk): event_metrics(prob, trials_te, yte, k=kk) for kk in (1, 2, 3, 5, 7, 10, 15)},
+        "window_mean_std": _agg(runs, "window"),
+        "event_mean_std": _agg(runs, "event"),
+        "runs": runs,
     }
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
-    print("\n== SUBJECT-INDEPENDENT FALL EVAL ==")
-    print(json.dumps(summary, indent=2))
+    print("\n== SUBJECT-INDEPENDENT FALL EVAL (mean over seeds) ==")
+    print("window:", json.dumps(summary["window_mean_std"]))
+    print(f"event (k={args.event_k}):", json.dumps(summary["event_mean_std"]))
 
 
 if __name__ == "__main__":
