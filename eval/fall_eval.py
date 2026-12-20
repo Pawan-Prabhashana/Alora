@@ -60,7 +60,7 @@ def main() -> None:
     ap.add_argument("--epochs", type=int, default=20)
     ap.add_argument("--test-frac", type=float, default=0.3)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--event-k", type=int, default=3, help="consecutive positive windows to declare a fall")
+    ap.add_argument("--event-k", type=int, default=7, help="consecutive positive windows to declare a fall")
     ap.add_argument("--out", default="eval/fall_results.json")
     args = ap.parse_args()
 
