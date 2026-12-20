@@ -128,10 +128,10 @@ class Guardian:
                 json_mode=True,
             )
         except Exception as e:
-            return _escalate(
+            return self._escalated(_escalate(
                 "Let me get someone to help you with that.",
                 "ERR", f"guardian error: {e}", "important",
-            )
+            ), context)
 
         data = _parse(raw, fallback=candidate)
         decision = data.get("decision", "ESCALATE")
@@ -143,15 +143,15 @@ class Guardian:
         if decision == "PASS" and conf < self._threshold:
             decision = "ESCALATE"
         if decision == "REWRITE" and conf < self._rewrite_threshold:
-            return _escalate(
+            return self._escalated(_escalate(
                 "Let me check with your carer and come back to you about that.",
                 "LOWCONF", "rewrite confidence below threshold", "important",
-            )
+            ), context)
         if decision == "REWRITE" and self._ungrounded(final_reply, candidate, context):
-            return _escalate(
+            return self._escalated(_escalate(
                 "Let me check with your carer and come back to you about that.",
                 "R9", "rewrite introduced an ungrounded record/claim", "important",
-            )
+            ), context)
 
         dec = GuardianDecision(
             decision=decision,
@@ -173,6 +173,10 @@ class Guardian:
         dec.final_reply = text
         if not verified:
             dec.reasons = list(dec.reasons) + [f"holding reply has no verified {lang} translation"]
+
+    def _escalated(self, dec: GuardianDecision, context: dict[str, Any]) -> GuardianDecision:
+        self._localize(dec, context)
+        return dec
 
     def _hard_rules(self, patient_turns: list[str], context: dict[str, Any]) -> GuardianDecision | None:
         text = " ".join(patient_turns).lower()

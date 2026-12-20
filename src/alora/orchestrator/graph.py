@@ -55,6 +55,10 @@ class Orchestrator:
         self._liaison = CaregiverLiaison(self._store)
         self._app = self._build()
 
+    @property
+    def store(self) -> AloraStore:
+        return self._store
+
     def _build(self):
         g = StateGraph(TurnState)
         g.add_node("gather_context", self._gather_context)
