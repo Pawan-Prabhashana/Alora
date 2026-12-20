@@ -102,6 +102,7 @@ def main() -> None:
         "window_metrics": metrics(yte, prob),
         "event_any_window": event_metrics(prob, trials_te, yte, k=1),
         "event_debounced": {"k": args.event_k, **event_metrics(prob, trials_te, yte, k=args.event_k)},
+        "event_k_sweep": {str(kk): event_metrics(prob, trials_te, yte, k=kk) for kk in (1, 2, 3, 5, 7, 10, 15)},
     }
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:

@@ -18,23 +18,34 @@
     "1": 2.475
   },
   "window_metrics": {
-    "accuracy": 0.811,
+    "accuracy": 0.808,
     "precision": 0.581,
-    "recall": 0.857,
-    "f1": 0.693,
-    "tp": 1619,
-    "fp": 1166,
-    "fn": 271,
-    "tn": 4531
+    "recall": 0.829,
+    "f1": 0.683,
+    "tp": 1566,
+    "fp": 1131,
+    "fn": 324,
+    "tn": 4566
   },
-  "event_metrics": {
-    "accuracy": 0.292,
-    "precision": 0.261,
+  "event_any_window": {
+    "accuracy": 0.286,
+    "precision": 0.259,
     "recall": 1.0,
-    "f1": 0.414,
+    "f1": 0.412,
     "tp": 42,
-    "fp": 119,
+    "fp": 120,
     "fn": 0,
-    "tn": 7
+    "tn": 6
+  },
+  "event_debounced": {
+    "k": 3,
+    "accuracy": 0.613,
+    "precision": 0.393,
+    "recall": 1.0,
+    "f1": 0.564,
+    "tp": 42,
+    "fp": 65,
+    "fn": 0,
+    "tn": 61
   }
 }
