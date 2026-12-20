@@ -32,14 +32,25 @@ def metrics(y_true: np.ndarray, y_prob: np.ndarray, thr: float = 0.5) -> dict:
     }
 
 
-def event_metrics(prob: np.ndarray, trials: np.ndarray, y: np.ndarray, thr: float = 0.5) -> dict:
-    pmax: dict = collections.defaultdict(float)
+def event_metrics(prob: np.ndarray, trials: np.ndarray, y: np.ndarray, thr: float = 0.5, k: int = 1) -> dict:
+    """Per-trial detection. A fall is declared when >= k consecutive windows exceed thr
+    (k=1 is the naive 'any window' rule, which over-alarms; k>1 debounces it)."""
+    seq: dict = collections.OrderedDict()
     label: dict = {}
     for p, tr, yt in zip(prob, trials, y):
-        pmax[tr] = max(pmax[tr], float(p))
+        seq.setdefault(tr, []).append(float(p))
         label[tr] = int(yt)
-    keys = list(pmax)
-    return metrics(np.array([label[k] for k in keys]), np.array([pmax[k] for k in keys]), thr)
+    ev_true, ev_pred = [], []
+    for tr, ps in seq.items():
+        run = fired = 0
+        for p in ps:
+            run = run + 1 if p >= thr else 0
+            if run >= k:
+                fired = 1
+                break
+        ev_true.append(label[tr])
+        ev_pred.append(fired)
+    return metrics(np.array(ev_true), np.array(ev_pred, dtype=float), 0.5)
 
 
 def main() -> None:
@@ -49,6 +60,7 @@ def main() -> None:
     ap.add_argument("--epochs", type=int, default=20)
     ap.add_argument("--test-frac", type=float, default=0.3)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--event-k", type=int, default=3, help="consecutive positive windows to declare a fall")
     ap.add_argument("--out", default="eval/fall_results.json")
     args = ap.parse_args()
 
@@ -88,7 +100,8 @@ def main() -> None:
         "held_out_subjects": sorted(test_subs),
         "class_weight": class_weight,
         "window_metrics": metrics(yte, prob),
-        "event_metrics": event_metrics(prob, trials_te, yte),
+        "event_any_window": event_metrics(prob, trials_te, yte, k=1),
+        "event_debounced": {"k": args.event_k, **event_metrics(prob, trials_te, yte, k=args.event_k)},
     }
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
