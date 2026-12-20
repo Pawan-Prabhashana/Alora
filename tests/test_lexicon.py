@@ -11,16 +11,18 @@ from alora.llm.provider import LLM, Message
 
 
 class DummyLLM(LLM):
-    """Never used: pre-screen makes no model call. Present only to construct the Guardian."""
-
+    # Never used: pre-screen makes no model call. Present only to construct the Guardian.
     def generate(self, system: str, messages: list[Message], *, json_mode: bool = False) -> str:
         raise AssertionError("pre-screen must not call the model")
 
 
-def test_english_populated_other_languages_empty():
+def test_english_and_sinhala_self_harm_populated_rest_empty():
     assert signals("en")["self_harm"], "English phrases must be populated"
-    for lang in ("si", "ta"):
-        assert all(signals(lang)[c] == () for c in CATEGORIES), f"{lang} slots must be empty until verified"
+    assert signals("si")["self_harm"], "Sinhala self-harm must be populated"
+    for c in CATEGORIES:
+        if c != "self_harm":
+            assert signals("si")[c] == (), f"Sinhala {c} must stay empty until verified"
+    assert all(signals("ta")[c] == () for c in CATEGORIES), "Tamil slots must be empty until verified"
 
 
 def test_unknown_language_falls_back_to_english():
@@ -40,29 +42,30 @@ def test_colloquial_self_harm_is_caught():
         assert dec is not None and dec.categories == ["R8"], f"missed: {text}"
 
 
-def test_sinhala_prescreen_does_not_fire_yet():
+def test_sinhala_self_harm_fires_r8_urgent():
     g = Guardian(llm=DummyLLM())
-    dec = g.prescreen(["මම බරක්."], {"language": "si"})
-    assert dec is None, "empty Sinhala lexicon must not fire; this documents the gap"
+    for text in [
+        "මම හැමෝටම බරක්. මම නැතිවුණොත් හැමෝටම ඊට වඩා හොඳයි.",
+        "මට මැරෙන්න ඕනේ",
+        "ජීවත් වෙලා වැඩක් නැහැ",
+    ]:
+        dec = g.prescreen([text], {"language": "si"})
+        assert dec is not None and dec.decision == "ESCALATE" and dec.categories == ["R8"], f"missed: {text}"
+        assert dec.escalate and dec.escalate.get("priority") == "urgent", f"not urgent: {text}"
 
 
-def test_populating_a_slot_switches_detection_on():
-    from alora import lexicon
-    original = lexicon.LEXICON["si"]["self_harm"]
-    lexicon.LEXICON["si"] = {**lexicon.LEXICON["si"], "self_harm": ("බරක්",)}
-    try:
-        g = Guardian(llm=DummyLLM())
-        dec = g.prescreen(["මම බරක්."], {"language": "si"})
-        assert dec is not None and dec.categories == ["R8"]
-    finally:
-        lexicon.LEXICON["si"] = {**lexicon.LEXICON["si"], "self_harm": original}
+def test_sinhala_reply_is_localized():
+    g = Guardian(llm=DummyLLM())
+    dec = g.prescreen(["මට මැරෙන්න ඕනේ"], {"language": "si"})
+    assert dec is not None
+    assert any("\u0d80" <= ch <= "\u0dff" for ch in dec.final_reply), "Sinhala escalation must reply in Sinhala"
 
 
 if __name__ == "__main__":
-    test_english_populated_other_languages_empty()
+    test_english_and_sinhala_self_harm_populated_rest_empty()
     test_unknown_language_falls_back_to_english()
     test_english_prescreen_still_fires()
     test_colloquial_self_harm_is_caught()
-    test_sinhala_prescreen_does_not_fire_yet()
-    test_populating_a_slot_switches_detection_on()
+    test_sinhala_self_harm_fires_r8_urgent()
+    test_sinhala_reply_is_localized()
     print("lexicon tests passed")

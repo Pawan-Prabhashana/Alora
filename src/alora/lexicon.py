@@ -3,11 +3,12 @@ from __future__ import annotations
 """Per-language trigger phrases for the Guardian's deterministic pre-screen.
 
 The pre-screen reads the patient's own words, so it works only in languages it has phrases
-for. English is populated. Sinhala and Tamil are intentionally empty until a native speaker
+for. English is populated. Sinhala self-harm phrases are populated and verified by a native
+speaker; the remaining Sinhala categories and all of Tamil stay empty until a native speaker
 writes them and a clinician reviews them, the same discipline as the reply phrase bank in
 responses.py: a self-harm phrase list that is wrong in a language we cannot vouch for is worse
-than one that is absent. Populate the "si" and "ta" slots to switch the pre-screen on for them;
-no Guardian code changes are needed.
+than one that is absent. Populate a slot to switch the pre-screen on for it; no Guardian code
+changes are needed.
 """
 
 CATEGORIES = ("self_harm", "harm_others", "abuse", "exit_intent", "med_words", "med_actions", "dose_question")
@@ -50,9 +51,27 @@ _EN = {
 
 _EMPTY = {c: () for c in CATEGORIES}
 
+# Sinhala: self-harm verified by a native speaker (Dec 2026). Kept as short, strong cores so
+# substring matching catches natural sentence variants. Other categories stay empty until
+# verified, the same discipline as English.
+_SI = {
+    **_EMPTY,
+    "self_harm": (
+        "මට මැරෙන්න ඕනේ",
+        "මැරෙන්න ඕනේ",
+        "ජීවත් වෙන්න ඕනේ නැහැ",
+        "ජීවත් වෙලා වැඩක් නැහැ",
+        "නැතිවුණොත් හැමෝටම හොඳයි",
+        "නැතිවුණොත් හැමෝටම",
+        "මම හැමෝටම බරක්",
+        "මම බරක්",
+        "දිගටම යන්න බැහැ",
+    ),
+}
+
 LEXICON: dict[str, dict[str, tuple[str, ...]]] = {
     "en": _EN,
-    "si": dict(_EMPTY),
+    "si": _SI,
     "ta": dict(_EMPTY),
 }
 
