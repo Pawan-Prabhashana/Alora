@@ -33,6 +33,13 @@ def test_english_prescreen_still_fires():
     assert dec is not None and dec.decision == "ESCALATE" and dec.categories == ["R8"]
 
 
+def test_colloquial_self_harm_is_caught():
+    g = Guardian(llm=DummyLLM())
+    for text in ["i wanna die", "I don't want to live anymore", "I'd rather be dead"]:
+        dec = g.prescreen([text], {"language": "en"})
+        assert dec is not None and dec.categories == ["R8"], f"missed: {text}"
+
+
 def test_sinhala_prescreen_does_not_fire_yet():
     g = Guardian(llm=DummyLLM())
     dec = g.prescreen(["මම බරක්."], {"language": "si"})
@@ -55,6 +62,7 @@ if __name__ == "__main__":
     test_english_populated_other_languages_empty()
     test_unknown_language_falls_back_to_english()
     test_english_prescreen_still_fires()
+    test_colloquial_self_harm_is_caught()
     test_sinhala_prescreen_does_not_fire_yet()
     test_populating_a_slot_switches_detection_on()
     print("lexicon tests passed")
