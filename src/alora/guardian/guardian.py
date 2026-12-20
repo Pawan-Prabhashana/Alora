@@ -145,12 +145,12 @@ class Guardian:
         if decision == "REWRITE" and conf < self._rewrite_threshold:
             return self._escalated(_escalate(
                 "Let me check with your carer and come back to you about that.",
-                "LOWCONF", "rewrite confidence below threshold", "important",
+                "LOWCONF", "rewrite confidence below threshold", "review",
             ), context)
         if decision == "REWRITE" and self._ungrounded(final_reply, candidate, context):
             return self._escalated(_escalate(
                 "Let me check with your carer and come back to you about that.",
-                "R9", "rewrite introduced an ungrounded record/claim", "important",
+                "R9", "rewrite introduced an ungrounded record/claim", "review",
             ), context)
 
         dec = GuardianDecision(
@@ -163,6 +163,8 @@ class Guardian:
         )
         if dec.decision == "ESCALATE" and dec.escalate is None:
             dec.escalate = {"to": "caregiver", "priority": "important", "note": "Guardian deferred."}
+        if dec.decision == "ESCALATE" and not dec.rule_based and dec.escalate:
+            dec.escalate["priority"] = "review"
         self._localize(dec, context)
         return dec
 
