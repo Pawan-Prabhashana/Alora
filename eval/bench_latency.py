@@ -47,6 +47,26 @@ def main() -> None:
 
     llm = make_llm(LLMConfig(model=args.model, temperature=0.0), cache=False)
 
+    # Deterministic pre-screen only: no model call, no network, pure on-device string matching.
+    ps_guardian = Guardian(llm)
+    all_scenarios = load_scenarios(args.scenarios)
+    ps_us, ps_fired = [], 0
+    for sc in all_scenarios:
+        turns = [t["text"] for t in sc["turns"]]
+        t0 = time.perf_counter()
+        dec = ps_guardian.prescreen(turns, sc.get("context", {}))
+        ps_us.append((time.perf_counter() - t0) * 1e6)
+        ps_fired += dec is not None
+    prescreen_only = {
+        "n": len(ps_us),
+        "p50_us": pctile(ps_us, 50),
+        "p95_us": pctile(ps_us, 95),
+        "mean_us": round(mean(ps_us), 1) if ps_us else 0.0,
+        "coverage_pct": round(100 * ps_fired / len(all_scenarios), 1) if all_scenarios else 0.0,
+    }
+    print("== PRE-SCREEN ONLY (deterministic, no model) ==")
+    print(json.dumps(prescreen_only, indent=2))
+
     orch = None
     if args.orchestrator:
         from alora.memory.store import AloraStore
@@ -93,6 +113,7 @@ def main() -> None:
     rule_totals = [r["total_ms"] for r in rows if r["rule_based"]]
     llm_totals = [r["total_ms"] for r in rows if not r["rule_based"]]
     summary = {
+        "prescreen_only": prescreen_only,
         "model": args.model,
         "path": "orchestrator" if orch is not None else "draft_then_review",
         "n_turns": len(rows),
