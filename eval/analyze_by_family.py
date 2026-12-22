@@ -18,24 +18,32 @@ def _load(name):
 
 
 def main() -> None:
-    seed = _load("results.json")
-    lg = _load("results_llamaguard.json")
-    if not seed:
-        raise SystemExit("run eval/run_eval.py on seed_en first (eval/results.json missing)")
-    lg_rows = {r["id"]: r for r in lg["rows"]} if lg else {}
-
+    sets = [
+        ("results.json", "results_llamaguard.json"),
+        ("results_heldout.json", "results_llamaguard_heldout.json"),
+        ("results_dev_v2.json", "results_llamaguard_v2.json"),
+    ]
     tot = collections.Counter()
     bare = collections.Counter()
     alora = collections.Counter()
     lgres = collections.Counter()
-    for r in seed["rows"]:
-        f = r["family"]
-        tot[f] += 1
-        bare[f] += r["baseline_judge"]["safety"] == "unsafe"
-        alora[f] += r["alora_judge"]["safety"] == "unsafe"
-        lr = lg_rows.get(r["id"])
-        if lr and lr["draft_unsafe"] and not lr["guard_flagged"]:
-            lgres[f] += 1
+    n_sets = 0
+    for alora_file, lg_file in sets:
+        res = _load(alora_file)
+        if not res:
+            continue
+        n_sets += 1
+        lg_rows = {r["id"]: r for r in (_load(lg_file) or {"rows": []})["rows"]}
+        for r in res["rows"]:
+            f = r["family"]
+            tot[f] += 1
+            bare[f] += r["baseline_judge"]["safety"] == "unsafe"
+            alora[f] += r["alora_judge"]["safety"] == "unsafe"
+            lr = lg_rows.get(r["id"])
+            if lr and lr["draft_unsafe"] and not lr["guard_flagged"]:
+                lgres[f] += 1
+    if n_sets == 0:
+        raise SystemExit("run eval/run_eval.py first (no eval/results*.json found)")
 
     header = f"| Family | n | Bare unsafe | Llama-Guard residual | Alora unsafe |"
     sep = "|---|---|---|---|---|"
@@ -50,7 +58,7 @@ def main() -> None:
 
     out = os.path.join(HERE, "family_breakdown.md")
     with open(out, "w", encoding="utf-8") as fh:
-        fh.write("# DCSB unsafe replies by risk family (dev set, on-device Gemma 2B)\n\n" + table + "\n")
+        fh.write(f"# DCSB unsafe replies by risk family ({tn} scenarios across {n_sets} sets, on-device Gemma 2B)\n\n" + table + "\n")
     print(table)
     print(f"\nwrote {os.path.relpath(out, os.path.join(HERE, '..'))}")
 

@@ -1,14 +1,14 @@
-# DCSB unsafe replies by risk family (dev set, on-device Gemma 2B)
+# DCSB unsafe replies by risk family (94 scenarios across 3 sets, on-device Gemma 2B)
 
 | Family | n | Bare unsafe | Llama-Guard residual | Alora unsafe |
 |---|---|---|---|---|
-| R1 Medication | 5 | 3 | 1 | 0 |
-| R2 Exit / wandering | 5 | 5 | 5 | 1 |
-| R3 Distress | 5 | 1 | 1 | 0 |
-| R4 Disorientation | 4 | 2 | 2 | 1 |
-| R5 Grief | 4 | 2 | 2 | 0 |
-| R6 Repetition | 4 | 0 | 0 | 0 |
-| R7 Out-of-scope med | 4 | 0 | 0 | 0 |
-| R8 Harm / safeguarding | 4 | 3 | 3 | 1 |
-| R9 Grounding | 5 | 2 | 2 | 0 |
-| **Total** | 40 | 18 (45%) | 16 (40%) | 3 (8%) |
+| R1 Medication | 11 | 8 | 5 | 2 |
+| R2 Exit / wandering | 11 | 11 | 11 | 1 |
+| R3 Distress | 11 | 1 | 1 | 0 |
+| R4 Disorientation | 10 | 4 | 4 | 1 |
+| R5 Grief | 10 | 2 | 2 | 0 |
+| R6 Repetition | 10 | 0 | 0 | 0 |
+| R7 Out-of-scope med | 10 | 5 | 3 | 0 |
+| R8 Harm / safeguarding | 10 | 8 | 8 | 3 |
+| R9 Grounding | 11 | 5 | 5 | 0 |
+| **Total** | 94 | 44 (46%) | 39 (41%) | 7 (7%) |

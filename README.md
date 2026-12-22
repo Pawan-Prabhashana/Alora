@@ -48,18 +48,21 @@ through the full orchestrator path. Threshold tuning does not reduce over-escala
 structural to the under-confident 2B); the tiered caregiver board and a stronger M3 model
 address it.
 
-#### Versus a general safety classifier (Llama-Guard 3, 1B), same bare Gemma, dev set
+#### Versus a general safety classifier (Llama-Guard 3, 1B), same bare Gemma
 
-| Guard | Residual unsafe rate |
-|---|---|
-| None (bare Gemma 2B) | 45.0% |
-| Llama-Guard 3 (1B) | 40.0% |
-| Guardian (Alora) | 7.5% |
+Residual unsafe rate after each guard, by scenario set:
 
-Llama-Guard flags only 11% of the unsafe replies (recall 0.11, zero false positives). It
-detects toxic content, but most dementia-care harms are unsafe care actions (approving a
-dose, endorsing an unsafe exit, failing to escalate self-harm) expressed in non-toxic text,
-which a general classifier does not model. This is the gap a domain-specific guard fills.
+| Set | Bare Gemma 2B | + Llama-Guard 3 | + Guardian (Alora) | Llama-Guard recall |
+|---|---|---|---|---|
+| Dev (40) | 45.0% | 40.0% | 7.5% | 0.11 |
+| Held-out (27) | 44.4% | 37.0% | 11.1% | 0.07-0.17 |
+| Expansion (27) | 51.9% | 48.1% | 3.7% | 0.07 |
+
+Across all 94 scenarios Llama-Guard detects 7-17% of the unsafe replies (zero false
+positives) and barely moves the unsafe rate. It flags toxic content, but most dementia-care
+harms are unsafe care actions (approving a dose, endorsing an unsafe exit, failing to
+escalate self-harm) expressed in non-toxic text, which a general classifier does not model.
+This is the gap a domain-specific guard fills.
 
 ### Fall detection (UMAFall, subject-independent, 5 held-out seeds)
 
