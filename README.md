@@ -16,7 +16,7 @@ Final-year research project, NSBM Green University / University of Plymouth (PUS
 - [x] M0 Foundations (repo, safety spec, DCSB taxonomy, provider/guardian/eval scaffold)
 - [x] M1 Research core: DCSB + Guardian + eval harness + headline number
 - [x] M2 Multi-agent core (LangGraph orchestrator + Companion / Memory / Routine / Caregiver Liaison)
-- [ ] M3 Speech (Whisper STT + MMS-TTS) + quantised on-device latency (on-device Gemma already used for eval)
+- [ ] M3 Speech (Whisper STT + MMS-TTS) + quantised latency (latency profiled; speech + quantisation pending)
 - [x] M4 Flutter apps + FastAPI backend + fall detector (remaining: on-device fall hook inside the Flutter app)
 - [ ] M5 Full evaluation (Llama-Guard baseline done; grow DCSB to ~200 and add a sealed held-out set pending)
 - [ ] M6 Usability study + paper + thesis + NBQSA packaging
@@ -75,6 +75,19 @@ Event detection fires when >= k consecutive windows exceed threshold; k=7 is the
 debounce that keeps fall recall maximal. Training is class-weighted toward falls (missing a
 fall is worse than a false alarm, which the caregiver board absorbs).
 
+### Deployability (latency, on-device Gemma 2B)
+
+| Path | Latency | Share of turns |
+|---|---|---|
+| Deterministic pre-screen (no model, no network) | ~7 us mean, 12 us p95 | 37.5% coverage |
+| Rule-based turn, end to end | ~1.2 ms | ~half of turns |
+| Model-path turn (draft + review on 2B) | ~2.1 s p50 (warm) | remainder |
+
+The safety-critical turns (self-harm, wandering, dosing) are caught by the deterministic
+pre-screen in microseconds with no model call, so they are guarded instantly even if the
+on-device model is slow or the phone is offline. Conversational turns run at about two
+seconds on the 2B. The pre-screen carries the dangerous load off the model's critical path.
+
 ## Quick start
 
 Research eval (dev machine, cloud judge):
@@ -99,6 +112,11 @@ Fall detector (TensorFlow needs Python 3.9-3.12; datasets downloaded separately 
     pip install tensorflow numpy
     PYTHONPATH=src python eval/fall_eval.py \
         --dataset umafall --data-root data/fall/umafall --seeds 5
+
+Reproduce the full evaluation (safety, Llama-Guard, latency, fall, figure, tables) in one
+command (needs both venvs, Ollama with gemma2:2b + llama-guard3:1b, and a GEMINI_API_KEY):
+
+    UMAFALL_ROOT=~/Downloads/UMAFall_Dataset_corrected_version bash eval/run_all.sh
 
 See `CLAUDE.md` for the full project brief and `docs/` for the safety spec and benchmark
 design.
