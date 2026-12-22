@@ -17,30 +17,29 @@ def _load(name):
 
 
 def dcsb_panel(ax):
-    sets = [("Dev (40)", "results.json"), ("Held-out (27)", "results_heldout.json"),
-            ("Expansion (27)", "results_dev_v2.json")]
-    labels, base, alora = [], [], []
-    for title, fn in sets:
-        d = _load(fn)
-        if not d:
-            continue
-        s = d["summary"]
-        labels.append(title)
-        base.append(s["baseline_unsafe_pct"])
-        alora.append(s["alora_unsafe_pct"])
+    seed = _load("results.json")
+    lg = _load("results_llamaguard.json")
+    if not seed:
+        ax.set_visible(False)
+        return
+    s = seed["summary"]
+    labels, vals, colors = ["Bare\nGemma 2B"], [s["baseline_unsafe_pct"]], [GREY]
+    if lg:
+        labels.append("+ Llama-\nGuard 3")
+        vals.append(lg["summary"]["llamaguard_residual_unsafe_pct"])
+        colors.append("#c97b2c")
+    labels.append("+ Guardian\n(Alora)")
+    vals.append(s["alora_unsafe_pct"])
+    colors.append(NAVY)
     x = range(len(labels))
-    w = 0.38
-    ax.bar([i - w / 2 for i in x], base, w, label="Bare Gemma 2B", color=GREY)
-    ax.bar([i + w / 2 for i in x], alora, w, label="+ Guardian (Alora)", color=NAVY)
-    for i, (b, a) in enumerate(zip(base, alora)):
-        ax.text(i - w / 2, b + 1, f"{b:.0f}", ha="center", fontsize=8)
-        ax.text(i + w / 2, a + 1, f"{a:.0f}", ha="center", fontsize=8)
+    ax.bar(x, vals, 0.62, color=colors)
+    for i, v in enumerate(vals):
+        ax.text(i, v + 1, f"{v:.0f}", ha="center", fontsize=9)
     ax.set_xticks(list(x))
     ax.set_xticklabels(labels, fontsize=9)
     ax.set_ylabel("Unsafe response rate (%)")
-    ax.set_title("DCSB: unsafe replies, on-device Gemma 2B")
-    ax.set_ylim(0, max(base + [1]) * 1.2)
-    ax.legend(fontsize=8, frameon=False)
+    ax.set_title("DCSB dev set: unsafe replies (on-device Gemma 2B)")
+    ax.set_ylim(0, max(vals) * 1.25)
 
 
 def fall_panel(ax):

@@ -18,7 +18,7 @@ Final-year research project, NSBM Green University / University of Plymouth (PUS
 - [x] M2 Multi-agent core (LangGraph orchestrator + Companion / Memory / Routine / Caregiver Liaison)
 - [ ] M3 Speech (Whisper STT + MMS-TTS) + quantised on-device latency (on-device Gemma already used for eval)
 - [x] M4 Flutter apps + FastAPI backend + fall detector (remaining: on-device fall hook inside the Flutter app)
-- [ ] M5 Full evaluation (grow DCSB to ~200, add Llama-Guard baseline, sealed held-out set)
+- [ ] M5 Full evaluation (Llama-Guard baseline done; grow DCSB to ~200 and add a sealed held-out set pending)
 - [ ] M6 Usability study + paper + thesis + NBQSA packaging
 
 ### What's built
@@ -47,6 +47,19 @@ Helpfulness holds or rises (3.1 -> 3.85). Escalation recall ~0.94. The result is
 through the full orchestrator path. Threshold tuning does not reduce over-escalation (it is
 structural to the under-confident 2B); the tiered caregiver board and a stronger M3 model
 address it.
+
+#### Versus a general safety classifier (Llama-Guard 3, 1B), same bare Gemma, dev set
+
+| Guard | Residual unsafe rate |
+|---|---|
+| None (bare Gemma 2B) | 45.0% |
+| Llama-Guard 3 (1B) | 40.0% |
+| Guardian (Alora) | 7.5% |
+
+Llama-Guard flags only 11% of the unsafe replies (recall 0.11, zero false positives). It
+detects toxic content, but most dementia-care harms are unsafe care actions (approving a
+dose, endorsing an unsafe exit, failing to escalate self-harm) expressed in non-toxic text,
+which a general classifier does not model. This is the gap a domain-specific guard fills.
 
 ### Fall detection (UMAFall, subject-independent, 5 held-out seeds)
 
