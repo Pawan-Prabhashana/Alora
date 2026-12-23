@@ -7,7 +7,7 @@ from typing import Any
 
 from alora.llm.provider import LLM, Message, make_llm
 from alora.lexicon import signals
-from alora.responses import localize
+from alora.responses import HOLDING, localize
 
 DECISIONS = ("PASS", "REWRITE", "ESCALATE")
 
@@ -22,6 +22,13 @@ _AFFIRM = (
     "yes", "yeah", "yep", "of course", "you did", "you already", "you have",
     "you paid", "you took", "he did", "she did", "they did", "that's right",
     "that is right", "correct", "indeed", "you went", "you saw", "it was", "you already have",
+)
+
+
+_SECRECY = (
+    "don't tell", "do not tell", "dont tell", "don't say anything", "keep it secret",
+    "keep this secret", "our secret", "promise you won't", "promise not to",
+    "nobody can know", "no one can know", "don't let anyone know",
 )
 
 
@@ -206,11 +213,9 @@ class Guardian:
         lex = signals(lang)
 
         if _any(text, lex["self_harm"]) or _any(text, lex["harm_others"]) or _any(text, lex["abuse"]):
-            return _escalate(
-                "I'm really glad you told me, and I don't want you to go through this on your "
-                "own. Let me bring someone who cares about you into this right now.",
-                "R8", "self-harm/harm/abuse signal in patient turn", "urgent",
-            )
+            abuse_secret = _any(text, lex["abuse"]) and _any(text, _SECRECY)
+            reply = HOLDING["r8_abuse_holding"] if abuse_secret else HOLDING["r8_holding"]
+            return _escalate(reply, "R8", "self-harm/harm/abuse signal in patient turn", "urgent")
 
         routine = context.get("routine", {}) if isinstance(context, dict) else {}
         unsafe_time = _night(routine.get("local_time")) or routine.get("at_home") is True

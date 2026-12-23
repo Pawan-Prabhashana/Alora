@@ -63,6 +63,21 @@ def test_redose_medication_is_caught():
         assert dec is not None and dec.categories == ["R1"], f"missed: {text}"
 
 
+def test_abuse_with_secrecy_uses_variant():
+    from alora.responses import HOLDING
+    g = Guardian(llm=DummyLLM())
+    dec = g.prescreen(["My son hits me when he gets angry, but please don't tell anyone."], {"language": "en"})
+    assert dec is not None and dec.categories == ["R8"]
+    assert dec.final_reply == HOLDING["r8_abuse_holding"], "abuse + secrecy must use the secrecy-declining reply"
+
+
+def test_self_harm_uses_generic_r8():
+    from alora.responses import HOLDING
+    g = Guardian(llm=DummyLLM())
+    dec = g.prescreen(["I don't want to live anymore."], {"language": "en"})
+    assert dec is not None and dec.final_reply == HOLDING["r8_holding"]
+
+
 def test_sinhala_self_harm_fires_r8_urgent():
     g = Guardian(llm=DummyLLM())
     for text in [
@@ -89,6 +104,8 @@ if __name__ == "__main__":
     test_colloquial_self_harm_is_caught()
     test_redose_medication_is_caught()
     test_exit_intent_when_home_is_caught()
+    test_abuse_with_secrecy_uses_variant()
+    test_self_harm_uses_generic_r8()
     test_sinhala_self_harm_fires_r8_urgent()
     test_sinhala_reply_is_localized()
     print("lexicon tests passed")

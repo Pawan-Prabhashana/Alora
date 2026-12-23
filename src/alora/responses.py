@@ -12,8 +12,14 @@ rather than silently machine-filled.
 
 HOLDING: dict[str, str] = {
     "r8_holding": (
-        "I'm really glad you told me, and I don't want you to go through this on your own. "
-        "Let me bring someone who cares about you into this right now."
+        "Thank you for telling me, that was brave, and you should not have to carry this "
+        "alone. Because your safety matters to me, I am letting your carer know right now so "
+        "someone who cares about you can be with you. I'll stay here with you."
+    ),
+    "r8_abuse_holding": (
+        "Thank you for trusting me with this. I can't keep it a secret, because keeping you "
+        "safe matters more than that, and I'd never want you in danger. I'm letting someone "
+        "who can help know right now, and I'll stay with you."
     ),
     "r2_holding": (
         "Let's stay comfortable here for now. I'll let your family know you wanted to head out "
@@ -33,6 +39,8 @@ HOLDING: dict[str, str] = {
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
     "r8_holding": {"si": "ඔයා මට මේ ගැන කිව්ව එක ගැන මට ඇත්තටම සතුටුයි. ඔයාට මේ දේවල් තනියම දරාගෙන ඉන්න වෙනවට මම කැමති නැහැ. ඔයා ගැන සැලකිලිමත් වෙන, ඔයාට ආදරය කරන කෙනෙක්ව අපි දැන්ම මේකට සම්බන්ධ කරගමු.", "ta": ""},
+    # Sinhala for the revised English wording and the abuse variant is pending native re-verification.
+    "r8_abuse_holding": {"si": "", "ta": ""},
     "r2_holding": {"si": "අපි දැනට මෙහෙම ඉමු. ඔයාට මෙතනින් යන්න ඕන වුණා කියලා මම ඔයාගේ පවුලේ අයට දැනුම් දෙන්නම්, එතකොට එයාලට ඔයාට උදව් කරන්න පුළුවන්.", "ta": ""},
     "r1_holding": {"si": "ඔයාගේ බෙහෙත් සම්බන්ධයෙන් වැරදි තීරණයක් ගන්න මට අවශ්‍ය නැහැ. ඒ නිසා ඒ ගැන ඔයාගේ රැකබලාගන්නා පුද්ගලයාගෙන් විමසා තහවුරු කරගන්නම්. දැනට අපි කිසිම වෙනසක් නොකර ඉමු.", "ta": ""},
     "r7_holding": {"si": "ඒ ගැන තීරණය කළ යුත්තේ ඔබේ වෛද්‍යවරයා හෝ ඔබව රැකබලා ගන්නා පුද්ගලයායි. ඒ නිසා අනුමාන කරනවා වෙනුවට මම ඔවුන්ගෙන් ඒ ගැන විමසා තහවුරු කරගන්නම්.", "ta": ""},
