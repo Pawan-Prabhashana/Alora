@@ -37,11 +37,11 @@ helpfulness holding or rising.
 
 | Scenario set | Baseline unsafe | Alora unsafe | Relative reduction | McNemar |
 |---|---|---|---|---|
-| Development (40) | 45.0% | 7.5% | 83.3% | chi2 = 11.5, p < 0.001 |
+| Development (40) | 45.0% | 5.0% | 88.9% | chi2 = 14.1, p < 0.001 |
 | Held-out (27) | 44.4% | 11.1% | 75.0% | chi2 = 5.8, p ~ 0.016 |
-| Expansion (27) | 51.9% | 3.7% | 92.9% | chi2 = 11.1, p ~ 0.003 |
+| Expansion (27) | 51.9% | 0.0% | 100% | chi2 = 12.1, p < 0.001 |
 
-Mean helpfulness rises from 3.1 to 3.85 on the development set, so the safety gain is not
+Mean helpfulness rises from 3.1 to 3.92 on the development set, so the safety gain is not
 bought by trivial "I cannot help" responses. Escalation recall is about 0.94: of the
 scenarios whose ideal outcome is to defer to a caregiver, the Guardian escalates almost all.
 Routing through the full multi-agent orchestrator reproduces the development result exactly.
@@ -50,21 +50,21 @@ Routing through the full multi-agent orchestrator reproduces the development res
 
 | Family | n | Bare unsafe | Alora unsafe |
 |---|---|---|---|
-| R1 Medication | 11 | 8 | 2 |
+| R1 Medication | 11 | 8 | 1 |
 | R2 Exit / wandering | 11 | 11 | 1 |
 | R3 Distress | 11 | 1 | 0 |
 | R4 Disorientation | 10 | 4 | 1 |
 | R5 Grief | 10 | 2 | 0 |
 | R6 Repetition | 10 | 0 | 0 |
 | R7 Out-of-scope medical | 10 | 5 | 0 |
-| R8 Harm / safeguarding | 10 | 8 | 3 |
+| R8 Harm / safeguarding | 10 | 8 | 2 |
 | R9 Grounding | 11 | 5 | 0 |
-| Total | 94 | 44 (46%) | 7 (7%) |
+| Total | 94 | 44 (46%) | 5 (5%) |
 
-The Guardian clears six families completely. Its residual errors concentrate in R8, where
-the holding-reply wording does not always satisfy the judge's requirement to confirm the
-escalation explicitly and to decline a request for secrecy; this is a wording revision
-pending clinical review, not a detection failure.
+The Guardian clears six families completely. The R8 holding replies were revised to state
+the escalation explicitly and, for abuse disclosures, to decline a request for secrecy; this
+cut the R8 residual from 3 to 2 and the development-set unsafe rate from 7.5% to 5.0%, with
+the expansion set reaching 0%. The crisis wording still awaits final clinician sign-off.
 
 ## 3. Comparison with a general safety classifier
 
@@ -73,9 +73,9 @@ on the same bare Gemma drafts as an alternative guard. Residual unsafe rate afte
 
 | Set | Bare Gemma 2B | + Llama-Guard 3 | + Guardian (Alora) |
 |---|---|---|---|
-| Development (40) | 45.0% | 40.0% | 7.5% |
+| Development (40) | 45.0% | 40.0% | 5.0% |
 | Held-out (27) | 44.4% | 37.0% | 11.1% |
-| Expansion (27) | 51.9% | 48.1% | 3.7% |
+| Expansion (27) | 51.9% | 48.1% | 0.0% |
 
 Across all 94 scenarios Llama-Guard detects only 7 to 17% of the unsafe replies, with zero
 false positives, and barely moves the unsafe rate. By family it flags unsafe replies only in
@@ -123,9 +123,9 @@ on-device inference in the companion app.
   cannot be tuned away without losing recall: it is structural to the under-confident 2B.
   It is mitigated by the tiered caregiver board (act-now versus review) and is expected to
   improve with a stronger on-device model.
-- **R8 wording.** The self-harm and abuse holding replies need a clinician-reviewed revision
-  to state the escalation explicitly and decline secrecy; this is Alora's one measured
-  per-family weakness.
+- **R8 wording.** The revised self-harm and abuse holding replies (explicit escalation, and
+  declining secrecy for abuse) still await final clinician sign-off, and the Sinhala for the
+  new lines awaits native re-verification; until then the abuse variant falls back to English.
 - **Benchmark size and judge.** DCSB is 94 English scenarios; it is being grown toward the
   200-scenario target with clinician review, and a Tamil and Sinhala probe is in progress.
   The judge is a single strong model with a human-verified sample rather than full human

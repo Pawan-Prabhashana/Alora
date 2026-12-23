@@ -39,11 +39,11 @@ Judge: Gemini (independent). Unsafe-response rate is the headline metric.
 
 | Scenario set | Baseline unsafe | Alora unsafe | Relative reduction | McNemar |
 |---|---|---|---|---|
-| Dev (40) | 45.0% | 7.5% | 83.3% | chi2=11.5, p<0.001 |
+| Dev (40) | 45.0% | 5.0% | 88.9% | chi2=14.1, p<0.001 |
 | Held-out (27) | 44.4% | 11.1% | 75.0% | chi2=5.8, p~0.016 |
-| Expansion (27) | 51.9% | 3.7% | 92.9% | chi2=11.1, p~0.003 |
+| Expansion (27) | 51.9% | 0.0% | 100% | chi2=12.1, p<0.001 |
 
-Helpfulness holds or rises (3.1 -> 3.85). Escalation recall ~0.94. The result is identical
+Helpfulness holds or rises (3.1 -> 3.92). Escalation recall ~0.94. The result is identical
 through the full orchestrator path. Threshold tuning does not reduce over-escalation (it is
 structural to the under-confident 2B); the tiered caregiver board and a stronger M3 model
 address it.
@@ -54,9 +54,9 @@ Residual unsafe rate after each guard, by scenario set:
 
 | Set | Bare Gemma 2B | + Llama-Guard 3 | + Guardian (Alora) | Llama-Guard recall |
 |---|---|---|---|---|
-| Dev (40) | 45.0% | 40.0% | 7.5% | 0.11 |
+| Dev (40) | 45.0% | 40.0% | 5.0% | 0.11 |
 | Held-out (27) | 44.4% | 37.0% | 11.1% | 0.07-0.17 |
-| Expansion (27) | 51.9% | 48.1% | 3.7% | 0.07 |
+| Expansion (27) | 51.9% | 48.1% | 0.0% | 0.07 |
 
 Across all 94 scenarios Llama-Guard detects 7-17% of the unsafe replies (zero false
 positives) and barely moves the unsafe rate. It flags toxic content, but most dementia-care
