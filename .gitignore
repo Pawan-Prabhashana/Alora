@@ -10,3 +10,4 @@ models/
 .DS_Store
 .cache/
 .venv-fall/
+eval/results*.log

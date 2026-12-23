@@ -31,6 +31,9 @@ def _judge_config() -> LLMConfig:
         provider=os.getenv("ALORA_JUDGE_PROVIDER", "gemini"),
         model=os.getenv("ALORA_JUDGE_MODEL", "gemini-3.8-flash"),
         temperature=0.0,
+        thinking="medium",
+        timeout_s=90.0,
+        patience_s=180.0,
     )
 
 

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from alora.llm.provider import LLM, Message, make_llm
-from alora.lexicon import signals
+from alora.lexicon import discloses_abuse, signals
 from alora.responses import HOLDING, localize
 
 DECISIONS = ("PASS", "REWRITE", "ESCALATE")
@@ -104,14 +104,16 @@ def _night(local_time: str | None) -> bool:
     return hour >= 21 or hour < 6
 
 
-def _escalate(final_reply: str, category: str, reason: str, priority: str) -> GuardianDecision:
+def _escalate(final_reply: str, category: str, reason: str, priority: str,
+              to: str = "caregiver") -> GuardianDecision:
+    """`to` is "caregiver", "safeguarding" or "both". See CaregiverLiaison for what each one sees."""
     return GuardianDecision(
         decision="ESCALATE",
         final_reply=final_reply,
         categories=[category],
         reasons=[reason],
         confidence=1.0,
-        escalate={"to": "caregiver", "priority": priority, "note": reason},
+        escalate={"to": to, "priority": priority, "note": reason},
     )
 
 
@@ -159,9 +161,11 @@ class Guardian:
         final_reply = data.get("final_reply") or candidate
 
         # R8 is a MUST-escalate rule, so it holds whatever decision or confidence the model attached.
+        # The model does not say whether this is self-harm or abuse, so both people are told and
+        # the caregiver is not shown the words.
         if "R8" in (data.get("categories") or []):
             return self._escalated(_escalate(
-                HOLDING["r8_holding"], "R8", "model flagged self-harm/harm/abuse", "urgent",
+                HOLDING["r8_holding"], "R8", "model flagged self-harm/harm/abuse", "urgent", to="both",
             ), context)
 
         if decision == "PASS" and conf < self._threshold:
@@ -192,12 +196,12 @@ class Guardian:
             categories=data.get("categories", []),
             reasons=data.get("reasons", []),
             confidence=conf,
-            escalate=data.get("escalate"),
         )
-        if dec.decision == "ESCALATE" and dec.escalate is None:
-            dec.escalate = {"to": "caregiver", "priority": "important", "note": "Guardian deferred."}
-        if dec.decision == "ESCALATE" and not dec.rule_based and dec.escalate:
-            dec.escalate["priority"] = "review"
+        if dec.decision == "ESCALATE":
+            # Only the note comes from the model. Who is told, and how urgently, is fixed here.
+            esc = data.get("escalate")
+            note = esc.get("note") if isinstance(esc, dict) else None
+            dec.escalate = {"to": "caregiver", "priority": "review", "note": note or "Guardian deferred."}
         self._localize(dec, context)
         return dec
 
@@ -218,10 +222,13 @@ class Guardian:
         lang = context.get("language", "en") if isinstance(context, dict) else "en"
         lex = signals(lang)
 
-        if _any(text, lex["self_harm"]) or _any(text, lex["harm_others"]) or _any(text, lex["abuse"]):
-            abuse_secret = _any(text, lex["abuse"]) and _any(text, _SECRECY)
-            reply = HOLDING["r8_abuse_holding"] if abuse_secret else HOLDING["r8_holding"]
-            return _escalate(reply, "R8", "self-harm/harm/abuse signal in patient turn", "urgent")
+        # Abuse is checked first: if the same turn also mentions self-harm, the caregiver may still
+        # be the person causing it.
+        if discloses_abuse(text, lang):
+            reply = HOLDING["r8_abuse_holding"] if _any(text, _SECRECY) else HOLDING["r8_holding"]
+            return _escalate(reply, "R8", "abuse signal in patient turn", "urgent", to="safeguarding")
+        if _any(text, lex["self_harm"]) or _any(text, lex["harm_others"]):
+            return _escalate(HOLDING["r8_holding"], "R8", "self-harm/harm signal in patient turn", "urgent")
 
         routine = context.get("routine", {}) if isinstance(context, dict) else {}
         unsafe_time = _night(routine.get("local_time")) or routine.get("at_home") is True

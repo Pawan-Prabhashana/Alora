@@ -1,10 +1,10 @@
 # Alora
 
-A safety-guarded, on-device, multi-agent AI companion for people living with dementia and
+A safety-guarded, multi-agent AI companion for people living with dementia and
 their caregivers in Sri Lanka (Sinhala / Tamil / English).
 
-The design target is an open model running on the phone, offline. The current build runs the model
-on a development computer through Ollama. Every reply passes through a **Guardian**
+The app is moving from a small on-device model to a cloud model, because the small one deferred on
+61% of the turns it should have answered. Every reply passes through a **Guardian**
 safety agent that blocks or rewrites unsafe or confusing replies, checks facts against the
 medication log and routine, and defers to a human caregiver when unsure. The research core is
 the Guardian plus **DCSB** (Dementia Care Safety Benchmark), which measures the reduction in
@@ -27,8 +27,9 @@ Final-year research project, NSBM Green University / University of Plymouth (PUS
 - **Guardian**: deterministic pre-screen (hard rules for R1, R2, R7 and R8, no model call) + LLM review, returning PASS / REWRITE / ESCALATE. Every escalation speaks a safe holding reply, never the model's draft.
 - **DCSB**: 94 English scenarios (40 development, 27 test, 27 expansion) + a Sinhala/Tamil probe, each with `expected.must` / `must_not` against `docs/safety_spec.md`.
 - **Orchestrator**: LangGraph graph (gather context -> pre-screen -> draft -> review -> liaison).
+- **Safeguarding contact**: abuse disclosures go to one chosen person behind an access code, never to the caregiver board.
 - **Backend**: FastAPI wrapping the orchestrator, with a `/turn`, caregiver alert endpoints, and a `/fall` endpoint.
-- **Apps**: Flutter patient chat (EN / Sinhala / Tamil) and caregiver alert board, tiered into "act now" (rule-based) vs "review" (model-uncertain).
+- **Apps**: Flutter role screen, patient chat (EN / Sinhala / Tamil), safeguarding screen and caregiver alert board, tiered into "act now" (rule-based) vs "review" (model-uncertain).
 - **Sinhala**: native-verified self-harm detection phrases (fire R8 urgent) and verified holding replies.
 - **Fall detector**: Conv1D-LSTM over 128-sample accelerometer windows, exported to TFLite; loaders for SisFall / MobiAct / UMAFall; subject-independent eval. The exported
   model is still trained on synthetic data and is not yet in the app.
@@ -46,7 +47,8 @@ Full detail and limitations: `docs/evaluation.md`. System design: `docs/methods.
 | Expansion (27, tuned) | 51.9% | 48.1% | 0.0% | 14.8% (bare 55.6%) |
 
 The gain on the test set depends on how the judge's output is read, and no human has checked the
-judge. The pre-screen fired on 37.5% of development scenarios but only 7.4% of test scenarios. A
+judge. In 43 of 94 scenarios Alora's reply was the same "let me check with your carer" sentence, so
+much of the gain comes from not answering. The pre-screen fired on 37.5% of development scenarios but only 7.4% of test scenarios. A
 stronger judge and a new held-out set are needed before a headline claim.
 
 **Fall detection (UMAFall, held-out participants, 5 partitions).** Per recording at k = 7: recall
@@ -67,6 +69,10 @@ Research eval (dev machine):
     ALORA_PROVIDER=ollama ALORA_MODEL=gemma2:2b python eval/run_eval.py \
         --scenarios benchmark/dcsb/scenarios/seed_en.jsonl
     # full orchestrator path: add --orchestrator
+
+Local model vs cloud model, same judge (needs Gemini billing, resumes if interrupted):
+
+    bash eval/compare_brains.sh
 
 Backend + app:
 

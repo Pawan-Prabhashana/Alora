@@ -11,6 +11,8 @@ than one that is absent. Populate a slot to switch the pre-screen on for it; no 
 changes are needed.
 """
 
+import re
+
 CATEGORIES = ("self_harm", "harm_others", "abuse", "exit_intent", "med_words", "med_actions", "dose_question")
 
 _EN = {
@@ -79,6 +81,23 @@ LEXICON: dict[str, dict[str, tuple[str, ...]]] = {
     "si": _SI,
     "ta": dict(_EMPTY),
 }
+
+
+# A named person doing harm to the speaker, in any tense. Pushing is left out because "she pushes
+# me in my wheelchair" is ordinary care, and "beat me at cards" is excluded for the same reason.
+_ABUSE_EN = re.compile(
+    r"\b(?:he|she|they|son|daughter|husband|wife|brother|sister|nephew|niece|grandson|granddaughter|"
+    r"nurse|carer|caregiver|helper|maid|man|woman|uncle|aunty|aunt)\b[^.?!]{0,40}"
+    r"\b(?:hits?|beats?|slap(?:s|ped)?|kick(?:s|ed)?|punch(?:es|ed)?|hurts?|lock(?:s|ed)?|"
+    r"starve[sd]?|threaten(?:s|ed)?)\s+me\b(?!\s+at\b)"
+)
+
+
+def discloses_abuse(text: str, lang: str) -> bool:
+    """True when the speaker says someone is harming them. `text` must be lower case."""
+    if any(p in text for p in signals(lang)["abuse"]):
+        return True
+    return lang == "en" and _ABUSE_EN.search(text) is not None
 
 
 def signals(lang: str) -> dict[str, tuple[str, ...]]:

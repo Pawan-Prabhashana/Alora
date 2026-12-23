@@ -4,7 +4,7 @@ This file orients any Claude Code session working in this repo. Read it first.
 
 ## What this is
 
-**Alora**: a safety-guarded, on-device, multi-agent AI companion for people living with
+**Alora**: a safety-guarded, multi-agent AI companion for people living with
 dementia and their caregivers in Sri Lanka (Sinhala / Tamil / English). Final-year research
 project (NSBM / University of Plymouth, PUSL3190). The research core is the **Guardian**
 safety agent and the **DCSB** benchmark that measures it. Target venue: NBQSA + a paper.
@@ -15,17 +15,20 @@ final evaluation — do not invent clinical claims.
 
 ## Golden rules
 
-- The shipped app must run an **open model on-device** (Gemma via llama.cpp / MLC). Cloud
-  (Gemini) is a **fallback and a dev/eval tool only**. Never make the product depend on a
-  cloud API.
-- Run the **headline DCSB comparison on the same on-device model Alora ships with**, so the
-  result is honest and deployable.
+- Conversation in the app runs on a **cloud model** (changed 23 Dec 2026). The 2B on-device model
+  deferred on 61% of the turns it should have answered. The app must stay **safe without a
+  connection**: fixed rules and fixed replies need no model.
+- Real people's conversations go only through a **paid** Gemini key, never the free tier, whose
+  terms allow training on prompts and human review.
+- Run the **headline DCSB comparison on the same model Alora ships with**. Keep Gemma 2B as a
+  comparison arm.
+- The caregiver board must never show an abuse disclosure or reveal that one was made.
 - Safety beats helpfulness. "Defer to a human" (ESCALATE) is a valid, first-class outcome.
 - Never give medication, diagnosis, or treatment advice anywhere in the system.
 
 ## Decisions locked
 
-- Cloud/dev model: **Gemini** (free tier). On-device model: **Gemma**.
+- App model: **Gemini** (paid tier). Local comparison model: **Gemma** through Ollama.
 - Agents: LangGraph. Memory: SQLite-vec. Speech: Whisper (STT) + MMS-TTS (TTS) for
   Sinhala/Tamil. App: Flutter. Backend: FastAPI. Dashboard: React. Fall model: TF-Lite
   CNN/LSTM on SisFall/MobiAct/UMAFall.

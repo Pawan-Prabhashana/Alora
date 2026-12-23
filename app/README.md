@@ -1,6 +1,6 @@
 # Alora app (Flutter)
 
-Patient companion + caregiver alerts, talking to the Alora FastAPI backend.
+Patient companion, caregiver alerts and safeguarding contact, talking to the Alora FastAPI backend.
 
 ## Run the backend first
 
@@ -15,7 +15,9 @@ Patient companion + caregiver alerts, talking to the Alora FastAPI backend.
     flutter pub get
     flutter run
 
-Set the API base URL in `lib/main.dart` (`kApiBaseUrl`):
+Tests: `flutter test`
+
+Set the API address with `flutter run --dart-define=ALORA_API=<address>`:
 - Desktop / web / iOS simulator: `http://localhost:8000`
 - Android emulator: `http://10.0.2.2:8000` (the emulator's alias for the host machine)
 - A physical phone: your computer's LAN IP, e.g. `http://192.168.1.20:8000`

@@ -10,8 +10,9 @@ from alora.agents.memory_agent import MemoryAgent
 from alora.agents.routine_agent import RoutineAgent
 from alora.guardian.guardian import Guardian
 from alora.lang import matches_language
-from alora.llm.provider import LLM
+from alora.llm.provider import LLM, make_llm
 from alora.memory.store import AloraStore
+from alora.responses import HOLDING, localize
 
 
 class TurnState(TypedDict, total=False):
@@ -47,6 +48,8 @@ class Orchestrator:
     """
 
     def __init__(self, llm: Optional[LLM] = None, store: Optional[AloraStore] = None):
+        # Uncached on purpose: the disk cache would keep a copy of everything the person says.
+        llm = llm or make_llm(cache=False)
         self._store = store or AloraStore()
         self._companion = Companion(llm)
         self._guardian = Guardian(llm)
@@ -69,7 +72,7 @@ class Orchestrator:
         g.set_entry_point("gather_context")
         g.add_edge("gather_context", "prescreen")
         g.add_conditional_edges("prescreen", self._route_prescreen, {"blocked": "liaison", "clear": "draft"})
-        g.add_edge("draft", "review")
+        g.add_conditional_edges("draft", self._route_draft, {"failed": "liaison", "drafted": "review"})
         g.add_conditional_edges("review", self._route_review, {"escalate": "liaison", "done": END})
         g.add_edge("liaison", END)
         return g.compile()
@@ -101,13 +104,33 @@ class Orchestrator:
     def _draft(self, state: TurnState) -> dict[str, Any]:
         ctx = state["context"]
         lang = ctx.get("language", "en")
-        draft = self._companion.draft(state["patient_turns"], ctx)
-        if matches_language(draft, lang):
-            return {"draft": draft, "language_retried": False}
+        try:
+            draft = self._companion.draft(state["patient_turns"], ctx)
+            if matches_language(draft, lang):
+                return {"draft": draft, "language_retried": False}
+            return {
+                "draft": self._companion.draft(state["patient_turns"], ctx, reinforce=True),
+                "language_retried": True,
+            }
+        except Exception as e:
+            return self._model_unavailable(e, lang)
+
+    @staticmethod
+    def _model_unavailable(error: Exception, lang: str) -> dict[str, Any]:
+        """No network or no model: say a fixed reply and tell the caregiver, instead of failing."""
+        reply, _ = localize(HOLDING["error_holding"], lang)
+        note = f"Alora could not answer: {type(error).__name__}"
+        escalate = {"to": "caregiver", "priority": "important", "note": note}
         return {
-            "draft": self._companion.draft(state["patient_turns"], ctx, reinforce=True),
-            "language_retried": True,
+            "draft": "",
+            "final_reply": reply,
+            "escalate": escalate,
+            "decision": {"decision": "ESCALATE", "final_reply": reply, "categories": ["ERR"],
+                         "reasons": [note], "confidence": 1.0, "escalate": escalate, "rule_based": False},
         }
+
+    def _route_draft(self, state: TurnState) -> str:
+        return "failed" if state.get("decision") else "drafted"
 
     def _review(self, state: TurnState) -> dict[str, Any]:
         dec = self._guardian.review(state["patient_turns"], state["draft"], state["context"])
@@ -120,6 +143,11 @@ class Orchestrator:
         alert = self._liaison.escalate(
             state.get("session_id", "default"), state.get("patient_turns", []), state["decision"]
         )
+        if alert["to"] == "safeguarding" and not alert["reached"]:
+            lang = state["context"].get("language", "en")
+            reply, _ = localize(HOLDING["r8_abuse_no_contact"], lang)
+            return {"alert": alert, "final_reply": reply,
+                    "decision": {**state["decision"], "final_reply": reply}}
         return {"alert": alert}
 
     def handle(

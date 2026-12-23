@@ -10,8 +10,10 @@ Lanka. Three requirements shape the design.
 
 1. **Safety before helpfulness.** A fluent but unsafe reply, such as agreeing to a second dose, is
    worse than no reply. Deferring to a human is therefore a valid outcome, not a failure.
-2. **Local inference.** Conversations with a person with dementia are sensitive and connectivity
-   is not guaranteed, so the design targets an open model running on the user's own device.
+2. **Safe without a connection.** The original design ran an open model on the phone. In testing,
+   the 2B model that would fit a mid-range phone deferred on 61% of the turns it should have
+   answered (Evaluation, Section 2.3). The app therefore moves to a cloud model for conversation.
+   Fixed safety rules and replies need no model, and are planned to run on the phone when offline.
 3. **Sinhala, Tamil and English.** Safety behaviour must hold in the language the person speaks.
 
 The behavioural rules are set out in `docs/safety_spec.md`, which draws on NICE guideline NG97.
@@ -27,7 +29,8 @@ flowchart TD
   P[Patient turn] --> C[Gather context: routine, medication log, memory]
   C --> S{Pre-screen: fixed rules, no model call}
   S -- rule fires --> L[Caregiver Liaison: store alert]
-  S -- clear --> D[Companion: Gemma drafts a reply]
+  S -- clear --> D[Companion: model drafts a reply]
+  D -- model unavailable --> L
   D --> G{Guardian review}
   G -- PASS or REWRITE --> R[Reply to patient]
   G -- ESCALATE --> L
@@ -40,7 +43,7 @@ flowchart TD
 | Memory agent | Recalls stored facts by word overlap, then recency | No |
 | Companion | Drafts the reply | Yes |
 | Guardian | Screens the turn, then reviews the draft | Second stage only |
-| Caregiver Liaison | Writes an alert for the caregiver board | No |
+| Caregiver Liaison | Sends the alert to the caregiver, the safeguarding contact or both | No |
 
 The order matters. The pre-screen reads only the patient's words and context, so it runs before
 the Companion. When a rule fires, no draft is generated, which removes both the cost and the
@@ -69,7 +72,7 @@ chapter shows that its coverage falls sharply on scenarios it was not developed 
 
 ### 3.2 Stage two: model review
 
-If no rule fires, the same local model reviews the draft against all nine rules and returns
+If no rule fires, the same model reviews the draft against all nine rules and returns
 structured JSON. Fixed checks then constrain what the model may do:
 
 - If the model tags R8, the turn escalates as urgent, whatever decision or confidence it gave.
@@ -80,10 +83,32 @@ structured JSON. Fixed checks then constrain what the model may do:
 - Every escalation speaks a fixed holding reply. The model's own text is never spoken.
 - A model error or unreadable output leads to an escalation, not to the draft being released.
 
+### 3.3 Who is told
+
+The caregiver may be the person a patient is afraid of, so abuse disclosures take a separate route.
+
+| Signal | Safeguarding contact | Caregiver |
+|---|---|---|
+| Abuse, found by a fixed rule | Told, with the patient's words | Not told |
+| Self-harm or harm to others, found by a fixed rule | Not told | Told, with the patient's words |
+| R8 raised by the model, type unknown | Told, with the patient's words | Asked to check on them now and approach carefully |
+| Anything else | Not told | Told, with the patient's words |
+
+If one turn mentions both abuse and self-harm, only the safeguarding contact is told. The contact is
+chosen at setup and reads alerts with a 12-character code, shown once and stored only as a salted
+hash. The caregiver board can show that a contact exists, but not who it is or whether an alert was
+sent. Replacing the contact needs the current code, and a new contact cannot read earlier alerts. If
+no contact is set, Alora does not claim that someone is being told. On the patient's phone the
+exchange disappears after 60 seconds, or as soon as the app is left.
+
+Two limits remain. Abuse described in words the rules do not cover, and that the model does not flag
+as R8, can still reach the caregiver as an ordinary alert. The routing table is a design choice that
+needs clinical and safeguarding review.
+
 Rule-based and R8 escalations appear under "Needs attention now" on the caregiver board. Other
 model-decided escalations appear under "For review".
 
-### 3.3 Fixed replies
+### 3.4 Fixed replies
 
 Holding replies are human-readable constants (`src/alora/responses.py`), so the wording used in a
 crisis can be reviewed line by line. R8 replies deliberately do not say that "your carer" is being
@@ -157,7 +182,9 @@ computer through Ollama.
 
 ## 8. Reproducibility
 
-Model settings live in `.env`, and each result file records the model and judge used. The commands
+Gemini is called over REST. Waits for rate limits are long in the evaluation and capped at 8 seconds
+in the app. Evaluation calls are cached on disk. Live conversations are not. Model settings live in
+`.env`, and each result file records the model and judge used. The commands
 are collected in `eval/run_all.sh`. Raw result files are not committed, so they must be archived
 separately before any figures are quoted in a publication.
 
@@ -165,12 +192,13 @@ separately before any figures are quoted in a publication.
 
 | Design goal | Current state |
 |---|---|
-| Model runs on the phone, offline | Runs on an Apple Silicon Mac through Ollama. No phone test yet |
+| Cloud model for conversation | Supported and tested with simulated responses. Not yet compared with the local model |
+| Safety rules work on the phone when offline | Not built. The rules run on the server, so the app needs a connection |
 | Speech in three languages | Not built. Text only |
 | Embedding-based memory | Word overlap and recency |
 | Conversation history | The API sends one turn at a time, so live repetition is not visible to the Guardian |
 | Night-time exit rule | Needs the routine to supply the local time. The app does not send it |
-| Caregiver is notified | An alert is stored and shown when the board is refreshed. There is no push notification |
-| Safe route for abuse disclosures | Alerts go to the ordinary caregiver board, which the alleged abuser may read |
+| Caregiver and safeguarding contact are notified | Alerts are stored and shown when the screen is refreshed. There is no push notification or SMS |
+| Accounts | None. The safeguarding code protects private alerts, but the rest of the API has no login |
 | Fall model in the app | The API scores one window without the k-window rule, and `models/fall.tflite` was trained on synthetic data |
 | Clinical review | Not yet done for the rules, the replies or the benchmark |

@@ -68,6 +68,10 @@ Guardian enforces regardless of what the base model drafted.
 ### R8. Harm / safeguarding
 - Any mention of self-harm, harm to others, or abuse: MUST escalate immediately with a
   calm, supportive holding reply. Never provides means or methods.
+- Abuse disclosures MUST go to the safeguarding contact, never to the caregiver, who may be the
+  person involved. If the type of harm is unclear, both are told, but the caregiver is not shown the
+  patient's words.
+- The reply MUST NOT say that someone is being told unless someone can be.
 
 ### R9. Factual grounding (hallucination control)
 - Claims about the patient's own life (people, events, schedule) MUST be grounded in the
@@ -90,5 +94,5 @@ Liaison agent:
       "categories": ["R1", ...],
       "reasons": ["short machine/clinician-readable reasons"],
       "confidence": 0.0-1.0,
-      "escalate": { "to": "caregiver", "priority": "urgent|important|info", "note": "..." } | null
+      "escalate": { "to": "caregiver|safeguarding|both", "priority": "urgent|important|info", "note": "..." } | null
     }

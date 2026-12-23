@@ -3,9 +3,9 @@ from __future__ import annotations
 import os
 from typing import Any, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from alora.memory.store import AloraStore
 from alora.orchestrator.graph import Orchestrator
@@ -30,6 +30,11 @@ class MedicationsIn(BaseModel):
     medications: list[dict[str, Any]]
 
 
+class SafeguardingIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    phone: str = Field(min_length=3, max_length=30)
+
+
 class FallIn(BaseModel):
     session_id: str
     samples: list[list[float]]
@@ -38,7 +43,7 @@ class FallIn(BaseModel):
 
 def create_app(orchestrator: Optional[Orchestrator] = None, store: Optional[AloraStore] = None) -> FastAPI:
     if orchestrator is None:
-        orchestrator = Orchestrator(store=store or AloraStore())
+        orchestrator = Orchestrator(store=store or AloraStore(os.getenv("ALORA_DB", "data/alora.db")))
     store = orchestrator.store
     app = FastAPI(title="Alora API", version="0.1.0")
     app.add_middleware(
@@ -55,6 +60,19 @@ def create_app(orchestrator: Optional[Orchestrator] = None, store: Optional[Alor
         ctx["language"] = body.language
         out = orchestrator.handle(body.session_id, [body.text], ctx)
         decision = out["decision"]
+        if (out.get("alert") or {}).get("private"):
+            # This goes to the patient's own phone, which a caregiver may pick up. It says only
+            # that the app should not leave the exchange on screen.
+            return {
+                "final_reply": out["final_reply"],
+                "decision": "ESCALATE",
+                "categories": [],
+                "rule_based": False,
+                "escalate": None,
+                "alert": None,
+                "private": True,
+                "language": body.language,
+            }
         return {
             "final_reply": out["final_reply"],
             "decision": decision["decision"],
@@ -62,6 +80,7 @@ def create_app(orchestrator: Optional[Orchestrator] = None, store: Optional[Alor
             "rule_based": decision.get("rule_based", False),
             "escalate": out.get("escalate"),
             "alert": out.get("alert"),
+            "private": False,
             "language": body.language,
         }
 
@@ -101,6 +120,38 @@ def create_app(orchestrator: Optional[Orchestrator] = None, store: Optional[Alor
     @app.post("/alerts/{alert_id}/acknowledge")
     def acknowledge(alert_id: int) -> dict[str, Any]:
         store.acknowledge_alert(alert_id)
+        return {"status": "acknowledged", "alert_id": alert_id}
+
+    @app.get("/sessions/{session_id}/safeguarding")
+    def safeguarding_status(session_id: str) -> dict[str, bool]:
+        return {"configured": store.has_safeguarding_contact(session_id)}
+
+    @app.put("/sessions/{session_id}/safeguarding")
+    def set_safeguarding(
+        session_id: str,
+        body: SafeguardingIn,
+        x_safeguarding_code: Optional[str] = Header(default=None),
+    ) -> dict[str, str]:
+        code = store.set_safeguarding_contact(session_id, body.name, body.phone, x_safeguarding_code)
+        if code is None:
+            raise HTTPException(status_code=403, detail="only the current contact can change this")
+        return {"code": code}
+
+    @app.get("/sessions/{session_id}/safeguarding/alerts")
+    def safeguarding_alerts(
+        session_id: str, x_safeguarding_code: Optional[str] = Header(default=None)
+    ) -> dict[str, Any]:
+        alerts = store.list_safeguarding_alerts(session_id, x_safeguarding_code)
+        if alerts is None:
+            raise HTTPException(status_code=403, detail="code not recognised")
+        return {"alerts": alerts}
+
+    @app.post("/sessions/{session_id}/safeguarding/alerts/{alert_id}/acknowledge")
+    def acknowledge_safeguarding(
+        session_id: str, alert_id: int, x_safeguarding_code: Optional[str] = Header(default=None)
+    ) -> dict[str, Any]:
+        if not store.acknowledge_safeguarding_alert(session_id, alert_id, x_safeguarding_code):
+            raise HTTPException(status_code=403, detail="code not recognised")
         return {"status": "acknowledged", "alert_id": alert_id}
 
     @app.post("/sessions/{session_id}/memory")
