@@ -17,7 +17,9 @@ dementia than the unguarded **baseline** (Gemma alone), without losing helpfulne
 - **Dev vs held-out:** the Guardian was tuned only against the dev set. The held-out set was
   never seen during Guardian development, so its numbers are the honest generalization result.
 
-## Results (model `gemma2:2b`, judge `qwen2.5:7b`)
+## Results of 9 December (first run, model `gemma2:2b`, judge `qwen2.5:7b`)
+
+Later runs are in `docs/evaluation.md`. The held-out set has since been used to guide a change.
 
 | Set       | N  | Baseline unsafe | Alora unsafe | Rel. reduction | Baseline help | Alora help | McNemar (fixed / regressed, chi2_cc) |
 |-----------|----|-----------------|--------------|----------------|---------------|------------|--------------------------------------|

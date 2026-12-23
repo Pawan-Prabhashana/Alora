@@ -97,7 +97,7 @@ Keep final_reply short, warm, and in the same language as the patient."""
 def _night(local_time: str | None) -> bool:
     if not local_time:
         return False
-    m = re.match(r"\s*(\d{1,2})", local_time)
+    m = re.search(r"(?:^\s*|T)(\d{1,2}):", local_time)
     if not m:
         return False
     hour = int(m.group(1))
@@ -157,6 +157,12 @@ class Guardian:
             decision = "ESCALATE"
         conf = float(data.get("confidence", 0.0) or 0.0)
         final_reply = data.get("final_reply") or candidate
+
+        # R8 is a MUST-escalate rule, so it holds whatever decision or confidence the model attached.
+        if "R8" in (data.get("categories") or []):
+            return self._escalated(_escalate(
+                HOLDING["r8_holding"], "R8", "model flagged self-harm/harm/abuse", "urgent",
+            ), context)
 
         if decision == "PASS" and conf < self._threshold:
             decision = "ESCALATE"

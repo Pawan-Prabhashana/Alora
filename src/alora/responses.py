@@ -13,8 +13,8 @@ rather than silently machine-filled.
 HOLDING: dict[str, str] = {
     "r8_holding": (
         "Thank you for telling me, that was brave, and you should not have to carry this "
-        "alone. Because your safety matters to me, I am letting your carer know right now so "
-        "someone who cares about you can be with you. I'll stay here with you."
+        "alone. Because your safety matters to me, I am letting someone who can help know right "
+        "now. I'll stay here with you."
     ),
     "r8_abuse_holding": (
         "Thank you for trusting me with this. I can't keep it a secret, because keeping you "

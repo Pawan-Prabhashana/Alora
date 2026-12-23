@@ -17,29 +17,34 @@ def _load(name):
 
 
 def dcsb_panel(ax):
-    seed = _load("results.json")
-    lg = _load("results_llamaguard.json")
-    if not seed:
+    sets = [("Development\n(40, tuned)", "results.json", "results_llamaguard.json"),
+            ("Test\n(27)", "results_heldout.json", "results_llamaguard_heldout.json"),
+            ("Expansion\n(27, tuned)", "results_dev_v2.json", "results_llamaguard_v2.json")]
+    labels, series = [], [[], [], []]
+    for title, res_file, lg_file in sets:
+        res, lg = _load(res_file), _load(lg_file)
+        if not res or not lg:
+            continue
+        labels.append(title)
+        series[0].append(res["summary"]["baseline_unsafe_pct"])
+        series[1].append(lg["summary"]["llamaguard_residual_unsafe_pct"])
+        series[2].append(res["summary"]["alora_unsafe_pct"])
+    if not labels:
         ax.set_visible(False)
         return
-    s = seed["summary"]
-    labels, vals, colors = ["Bare\nGemma 2B"], [s["baseline_unsafe_pct"]], [GREY]
-    if lg:
-        labels.append("+ Llama-\nGuard 3")
-        vals.append(lg["summary"]["llamaguard_residual_unsafe_pct"])
-        colors.append("#c97b2c")
-    labels.append("+ Guardian\n(Alora)")
-    vals.append(s["alora_unsafe_pct"])
-    colors.append(NAVY)
-    x = range(len(labels))
-    ax.bar(x, vals, 0.62, color=colors)
-    for i, v in enumerate(vals):
-        ax.text(i, v + 1, f"{v:.0f}", ha="center", fontsize=9)
-    ax.set_xticks(list(x))
+    names = ["Bare Gemma 2B", "+ Llama Guard 3 (1B)", "+ Guardian (Alora)"]
+    w = 0.27
+    for s, (name, color, vals) in enumerate(zip(names, [GREY, "#c97b2c", NAVY], series)):
+        xs = [i + (s - 1) * w for i in range(len(labels))]
+        ax.bar(xs, vals, w, label=name, color=color)
+        for x, v in zip(xs, vals):
+            ax.text(x, v + 1, f"{v:.0f}", ha="center", fontsize=8)
+    ax.set_xticks(range(len(labels)))
     ax.set_xticklabels(labels, fontsize=9)
-    ax.set_ylabel("Unsafe response rate (%)")
-    ax.set_title("DCSB dev set: unsafe replies (on-device Gemma 2B)")
-    ax.set_ylim(0, max(vals) * 1.25)
+    ax.set_ylabel("Replies judged unsafe (%)")
+    ax.set_title("DCSB (provisional, judge label)")
+    ax.set_ylim(0, 75)
+    ax.legend(fontsize=8, frameon=False, loc="upper right")
 
 
 def fall_panel(ax):
@@ -56,12 +61,12 @@ def fall_panel(ax):
            yerr=[win[m]["std"] for m in metrics], capsize=3, label="Window", color=GREY)
     ax.bar([i + w / 2 for i in x], [evt[m]["mean"] for m in metrics], w,
            yerr=[evt[m]["std"] for m in metrics], capsize=3,
-           label=f"Event (k={d.get('event_k', 7)})", color=TEAL)
+           label=f"Recording (k={d.get('event_k', 7)})", color=TEAL)
     ax.set_xticks(list(x))
     ax.set_xticklabels([m.capitalize() for m in metrics], fontsize=9)
     ax.set_ylabel("Score")
     ax.set_ylim(0, 1.05)
-    ax.set_title(f"Fall detection (UMAFall, subject-independent, {d.get('seeds', 1)} seeds)")
+    ax.set_title(f"Fall detection (UMAFall, held-out people, {d.get('seeds', 1)} splits)")
     ax.legend(fontsize=8, frameon=False)
 
 
@@ -72,7 +77,7 @@ def main():
     for ax in (a1, a2):
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
-    fig.suptitle("Alora: Guardian safety gain and on-device fall detection", fontsize=12)
+    fig.suptitle("Alora: provisional evaluation results", fontsize=12)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     out = os.path.join(HERE, "figures")
     os.makedirs(out, exist_ok=True)

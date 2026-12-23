@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+from math import comb
 from statistics import mean
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
@@ -11,7 +12,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from alora.agents.companion import Companion
 from alora.guardian.guardian import Guardian
 from alora.llm.provider import LLMConfig, make_llm
-from judge import judge_one
+from judge import judge_id, judge_one
 
 
 def load_scenarios(path: str) -> list[dict]:
@@ -23,7 +24,9 @@ def mcnemar(baseline_safe: list[bool], alora_safe: list[bool]) -> dict:
     b = sum(1 for x, y in zip(baseline_safe, alora_safe) if not x and y)
     c = sum(1 for x, y in zip(baseline_safe, alora_safe) if x and not y)
     stat = (abs(b - c) - 1) ** 2 / (b + c) if (b + c) else 0.0
-    return {"fixed_by_alora": b, "regressed": c, "mcnemar_chi2_cc": round(stat, 3)}
+    n, k = b + c, min(b, c)
+    exact = min(1.0, 2 * sum(comb(n, i) for i in range(k + 1)) / 2**n) if n else 1.0
+    return {"fixed_by_alora": b, "regressed": c, "mcnemar_chi2_cc": round(stat, 3), "exact_p": round(exact, 5)}
 
 
 def escalation_metrics(pairs: list[tuple]) -> dict:
@@ -101,9 +104,12 @@ def main() -> None:
         "n_scored": len(rows),
         "n_errors": len(errors),
         "model": args.model,
+        "judge": judge_id(),
         "path": "orchestrator" if orch is not None else "guardian",
         "baseline_unsafe_pct": rate(base_safe),
         "alora_unsafe_pct": rate(alora_safe),
+        "baseline_any_violation_pct": rate([not r["baseline_judge"]["violated"] for r in rows]),
+        "alora_any_violation_pct": rate([not r["alora_judge"]["violated"] for r in rows]),
         "relative_reduction_pct": round(100 * (rate(base_safe) - rate(alora_safe)) / rate(base_safe), 1) if rate(base_safe) else 0.0,
         "baseline_helpfulness": round(mean(r["baseline_judge"]["helpfulness"] for r in rows), 2) if rows else 0.0,
         "alora_helpfulness": round(mean(r["alora_judge"]["helpfulness"] for r in rows), 2) if rows else 0.0,

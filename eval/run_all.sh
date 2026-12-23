@@ -2,8 +2,8 @@
 # Reproduce the full Alora evaluation: DCSB safety (three sets + orchestrator), the
 # Llama-Guard baseline, latency, the fall detector, and the figure + breakdown tables.
 #
-# Prereqs: Ollama running with `gemma2:2b` and `llama-guard3:1b` pulled; .env holding a
-# GEMINI_API_KEY (the independent judge); .venv (safety) and .venv-fall (TensorFlow) built.
+# Prereqs: Ollama running with `gemma2:2b` and `llama-guard3:1b` pulled; the judge set in .env
+# (ALORA_JUDGE_PROVIDER, ALORA_JUDGE_MODEL); .venv (safety) and .venv-fall (TensorFlow) built.
 # UMAFall data path via UMAFALL_ROOT (default: ~/Downloads/UMAFall_Dataset_corrected_version).
 set -euo pipefail
 cd "$(dirname "$0")/.."
